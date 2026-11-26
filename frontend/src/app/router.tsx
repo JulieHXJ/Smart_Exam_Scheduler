@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, createHashRouter, Navigate } from "react-router-dom";
+import { isDemo } from "@/lib/demo";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { AppLayout } from "@/layouts/AppLayout";
 import { LoginPage } from "@/pages/LoginPage";
@@ -13,7 +14,9 @@ import { ExaminersTab } from "@/pages/planning/ExaminersTab";
 import { ArchiveTab } from "@/pages/planning/ArchiveTab";
 import { GuestOnly, RequireAuth } from "@/features/auth/components/RouteGuards";
 
-export const router = createBrowserRouter([
+const createRouter = isDemo ? createHashRouter : createBrowserRouter;
+
+export const router = createRouter([
   {
     element: <AuthLayout />,
     children: [

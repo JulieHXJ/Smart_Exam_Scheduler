@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Outlet } from "react-router-dom";
+import { isDemo } from "@/lib/demo";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -12,6 +13,11 @@ export function AppLayout() {
         <AppSidebar />
         <SidebarInset className="bg-muted/40">
           <TopBar />
+          {isDemo && (
+            <p className="border-b bg-muted px-6 py-2 text-sm text-muted-foreground">
+              Interactive demo · Sample data · Changes apply to this page session
+            </p>
+          )}
           <main className="mx-auto w-full max-w-[1600px] flex-1 p-8">
             <Outlet />
           </main>

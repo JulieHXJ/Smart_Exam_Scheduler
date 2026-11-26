@@ -11,7 +11,7 @@ type Props = {
   onChange: (patch: Partial<ScheduleDraftConfig>) => void;
 };
 
-export function PeriodSection({ config, dateCount, onChange }: Props) {
+export function PeriodSection({ config, onChange }: Omit<Props, "dateCount">) {
   return (
     <DraftSection
       step="01"

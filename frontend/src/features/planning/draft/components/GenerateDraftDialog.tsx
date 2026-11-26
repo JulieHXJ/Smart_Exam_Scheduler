@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, FileText, Info, Lock, SlidersHorizontal, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isDemo } from "@/lib/demo";
 import {
   Dialog,
   DialogContent,
@@ -61,7 +62,7 @@ function DraftForm({ examIds, onClose }: { examIds: string[]; onClose: () => voi
     setSubmitting(true);
     try {
       useDraftConfig.getState().save(config);
-      await generateDraft(toApiPayload(config, examIds));
+      if (!isDemo) await generateDraft(toApiPayload(config, examIds));
       onClose();
     } finally {
       setSubmitting(false);
@@ -96,7 +97,7 @@ function DraftForm({ examIds, onClose }: { examIds: string[]; onClose: () => voi
           only remove availability for that date.
         </p>
         <div className="grid gap-5 lg:grid-cols-2">
-          <PeriodSection config={config} dateCount={availableDates.length} onChange={update} />
+          <PeriodSection config={config} onChange={update} />
           <WeekdaysSection config={config} dateCount={availableDates.length} onChange={update} />
         </div>
         <TimeSlotsSection config={config} onChange={update} />
@@ -120,7 +121,8 @@ function DraftForm({ examIds, onClose }: { examIds: string[]; onClose: () => voi
           </p>
         ) : (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Lock className="size-3.5" /> A draft only. Nothing will be published.
+            <Lock className="size-3.5" />
+            {isDemo ? "Save your setup for this session. Schedule generation is still in development." : "A draft only. Nothing will be published."}
           </p>
         )}
         <div className="ml-auto flex gap-3">
@@ -133,7 +135,7 @@ function DraftForm({ examIds, onClose }: { examIds: string[]; onClose: () => voi
             disabled={errors.length > 0 || submitting}
             onClick={handleGenerate}
           >
-            <Wand2 /> Generate Draft <ArrowRight />
+            <Wand2 /> {isDemo ? "Save demo setup" : "Generate Draft"} <ArrowRight />
           </Button>
         </div>
       </footer>
