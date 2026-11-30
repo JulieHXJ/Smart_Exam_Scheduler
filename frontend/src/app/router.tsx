@@ -1,18 +1,19 @@
-import { createBrowserRouter, createHashRouter, Navigate } from "react-router-dom";
-import { isDemo } from "@/lib/demo";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { AppLayout } from "@/layouts/AppLayout";
 import { LoginPage } from "@/pages/LoginPage";
 import { CodePage } from "@/pages/CodePage";
 import { HomePage } from "@/pages/HomePage";
 import { SchedulePage } from "@/pages/SchedulePage";
-import { ReferenceDataPage } from "@/pages/ReferenceDataPage";
+import { ConflictsPage } from "@/pages/ConflictsPage";
 import { PlanningPage } from "@/pages/PlanningPage";
+import { ExamsTab } from "@/pages/planning/ExamsTab";
+import { RoomsTab } from "@/pages/planning/RoomsTab";
+import { ExaminersTab } from "@/pages/planning/ExaminersTab";
+import { ArchiveTab } from "@/pages/planning/ArchiveTab";
 import { GuestOnly, RequireAuth } from "@/features/auth/components/RouteGuards";
 
-const createRouter = isDemo ? createHashRouter : createBrowserRouter;
-
-export const router = createRouter([
+export const router = createBrowserRouter([
   {
     element: <AuthLayout />,
     children: [
@@ -32,15 +33,19 @@ export const router = createRouter([
         element: <AppLayout />,
         children: [
           { path: "/", element: <HomePage /> },
-          { path: "/reference-data", element: <ReferenceDataPage /> },
-          { path: "/planning", element: <PlanningPage /> },
-          { path: "/planning/:cycleId", element: <PlanningPage /> },
-          { path: "/planning/exams", element: <Navigate to="/reference-data" replace /> },
-          { path: "/planning/rooms", element: <Navigate to="/reference-data?view=rooms" replace /> },
-          { path: "/planning/archive", element: <Navigate to="/reference-data?view=history" replace /> },
-          { path: "/planning/examiners", element: <Navigate to="/reference-data" replace /> },
-          { path: "/conflicts", element: <Navigate to="/planning" replace /> },
-          { path: "/schedule/:cycleId?/:proposalId?", element: <SchedulePage /> },
+          {
+            path: "/planning",
+            element: <PlanningPage />,
+            children: [
+              { index: true, element: <Navigate to="exams" replace /> },
+              { path: "exams", element: <ExamsTab /> },
+              { path: "rooms", element: <RoomsTab /> },
+              { path: "examiners", element: <ExaminersTab /> },
+              { path: "archive", element: <ArchiveTab /> },
+            ],
+          },
+          { path: "/schedule", element: <SchedulePage /> },
+          { path: "/conflicts", element: <ConflictsPage /> },
         ],
       },
     ],
