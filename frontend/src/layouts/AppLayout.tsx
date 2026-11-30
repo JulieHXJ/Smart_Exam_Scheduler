@@ -13,12 +13,10 @@ export function AppLayout() {
         <AppSidebar />
         <SidebarInset className="bg-muted/40">
           <TopBar />
-          {isDemo && (
-            <p className="border-b bg-muted px-6 py-2 text-sm text-muted-foreground">
-              Interactive demo · Sample data · Changes apply to this page session
-            </p>
-          )}
-          <main className="mx-auto w-full max-w-[1600px] flex-1 p-8">
+          <p className="border-b bg-muted px-6 py-2 text-sm text-muted-foreground">
+            {isDemo ? "Interactive demo · Use sample files only · Changes saved in this browser" : "Local preview · Changes saved in this browser"}
+          </p>
+          <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 p-4 md:p-8">
             <Outlet />
           </main>
         </SidebarInset>

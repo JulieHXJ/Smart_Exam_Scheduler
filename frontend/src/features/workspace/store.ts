@@ -1,0 +1,171 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { isDemo } from "@/lib/demo";
+import { exams, rooms } from "@/features/planning/mock-data";
+import type { Constraints, Cycle, ImportAudit, ImportBatch, ImportRecord, EditableReference, Proposal, ReferenceData, Term } from "./model";
+import { generateProposal, getPendingEvents, sittingProblems } from "./scheduling";
+
+const sampleData: ReferenceData = {
+  exams: exams.map((exam) => ({
+    code: `DEMO-${exam.id.slice(2)}`, title: exam.title, program: exam.program,
+    spo: exam.spo, semester: String(exam.semester), requirement: "",
+    format: exam.flags.includes("digital") ? "digital" : "written",
+    duration: exam.durationMinutes, examiner: exam.examiner, estimate: exam.estimatedStudents,
+  })),
+  rooms: rooms.map((room) => ({
+    code: room.name.toUpperCase(), name: room.name, capacity: room.capacity,
+    equipment: room.type === "lab" ? "Computer lab" : "", digital: room.type === "lab",
+  })),
+  mappings: [],
+  history: [],
+};
+
+function upsert<T>(existing: T[], incoming: T[], key: (entry: T) => string) {
+  const indexed = new Map(existing.map((entry) => [key(entry), entry]));
+  for (const entry of incoming) indexed.set(key(entry), entry);
+  return [...indexed.values()];
+}
+
+export function referenceKey(kind: keyof ReferenceData, row: ReferenceData[keyof ReferenceData][number]) {
+  if (kind === "exams" && "program" in row) return JSON.stringify([row.code, row.program, row.spo]);
+  if (kind === "history") return JSON.stringify(Object.values(row));
+  return row.code;
+}
+
+type WorkspaceStore = {
+  reference: ReferenceData;
+  referenceRevision: number;
+  imports: ImportRecord[];
+  cycles: Cycle[];
+  createCycle: (term: Term, year: number, constraints: Constraints) => string;
+  importData: (batch: ImportBatch, filename: string, cycleId?: string, audit?: ImportAudit) => void;
+  referenceImportUndo?: { id: string; reference: ReferenceData };
+  undoReferenceImport: (id: string) => void;
+  undoRegistrationImport: (cycleId: string) => void;
+  editReference: (previous: EditableReference, updated: EditableReference) => string | undefined;
+  updateConstraints: (cycleId: string, constraints: Constraints) => void;
+  generate: (cycleId: string, previous?: Proposal) => string | undefined;
+  saveProposal: (cycleId: string, proposal: Proposal) => void;
+  confirm: (cycleId: string, id: string) => boolean;
+};
+
+export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
+  const updateCycle = (id: string, update: (cycle: Cycle) => Cycle) => {
+    set((state) => ({ cycles: state.cycles.map((cycle) => cycle.id === id ? update(cycle) : cycle) }));
+  };
+  return {
+    reference: isDemo ? sampleData : { exams: [], rooms: [], mappings: [], history: [] },
+    referenceRevision: 0,
+    imports: [],
+    cycles: [],
+    createCycle: (term, year, constraints) => {
+      const state = get();
+      const existing = state.cycles.find((cycle) => cycle.term === term && cycle.year === year);
+      if (existing) return existing.id;
+      const cycle: Cycle = { id: `${term.toLowerCase()}-${year}`, term, year, constraints, registrations: null, revision: 0, proposals: [] };
+      const first = generateProposal(cycle, state.reference, state.referenceRevision);
+      if (first) cycle.proposals = [first];
+      set({ cycles: [...state.cycles, cycle] });
+      return cycle.id;
+    },
+    importData: (batch, file, cycleId, audit) => {
+      if (batch.kind === "registrations") {
+        if (cycleId) {
+          updateCycle(cycleId, (cycle) => ({
+            ...cycle, revision: cycle.revision + 1,
+            registrationImport: { file, previous: cycle.registrations },
+            registrations: Object.fromEntries(batch.rows.map(({ code, students }) => [code, students])),
+          }));
+        }
+        return;
+      }
+      set((state) => {
+        const reference = { ...state.reference };
+        switch (batch.kind) {
+          case "exams":
+            reference.exams = upsert(reference.exams, batch.rows, (exam) => JSON.stringify([exam.code, exam.program, exam.spo]));
+            break;
+          case "mappings":
+            reference.mappings = upsert(reference.mappings, batch.rows, (mapping) => mapping.code);
+            break;
+          case "rooms":
+            reference.rooms = upsert(reference.rooms, batch.rows, (room) => room.code);
+            break;
+          case "history":
+            reference.history = upsert(reference.history, batch.rows, (entry) => JSON.stringify(Object.values(entry)));
+            break;
+        }
+        const record = { id: crypto.randomUUID(), file, kind: batch.kind, count: batch.rows.length, date: new Date().toISOString(), audit };
+        return {
+          reference, referenceRevision: state.referenceRevision + 1, imports: [record, ...state.imports],
+          referenceImportUndo: { id: record.id, reference: state.reference },
+        };
+      });
+    },
+    undoReferenceImport: (id) => {
+      const { referenceImportUndo, imports, referenceRevision } = get();
+      if (referenceImportUndo?.id !== id) return;
+      set({
+        reference: referenceImportUndo.reference,
+        referenceRevision: referenceRevision + 1,
+        imports: imports.map((record) => record.id === id ? { ...record, undone: true } : record),
+        referenceImportUndo: undefined,
+      });
+    },
+    undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
+      ...cycle, registrations: cycle.registrationImport.previous, registrationImport: undefined,
+      revision: cycle.revision + 1,
+    } : cycle),
+    editReference: (previous, updated) => {
+      if (previous.kind !== updated.kind) return "The reference record type changed.";
+      const { reference, referenceRevision } = get();
+      const kind = previous.kind;
+      const records: ReferenceData[keyof ReferenceData][number][] = reference[kind];
+      const originalKey = referenceKey(kind, previous.row);
+      const nextKey = referenceKey(kind, updated.row);
+      if (!records.some((item) => referenceKey(kind, item) === originalKey)) return "The original record is no longer available.";
+      if (originalKey !== nextKey && records.some((item) => referenceKey(kind, item) === nextKey)) {
+        return "A record with this identifier already exists.";
+      }
+      if (updated.kind === "mappings") {
+        const links = new Map(reference.mappings.filter((item) => item.code !== originalKey).map((item) => [item.code, item.sharedCode]));
+        const visited = new Set([updated.row.code]);
+        let cursor: string | undefined = updated.row.sharedCode;
+        while (cursor !== undefined) {
+          if (visited.has(cursor)) return "The mapping would create a loop.";
+          visited.add(cursor);
+          cursor = links.get(cursor);
+        }
+      }
+      const edited = records.map((item) => referenceKey(kind, item) === originalKey ? updated.row : item);
+      set({ reference: { ...reference, [kind]: edited }, referenceRevision: referenceRevision + 1, referenceImportUndo: undefined });
+      return undefined;
+    },
+    updateConstraints: (id, constraints) => updateCycle(id, (cycle) => ({
+      ...cycle, constraints, revision: cycle.revision + 1,
+    })),
+    generate: (id, previous) => {
+      const { cycles, reference, referenceRevision } = get();
+      const cycle = cycles.find((item) => item.id === id);
+      if (!cycle) return;
+      const proposal = generateProposal(cycle, reference, referenceRevision, previous);
+      if (!proposal) return;
+      updateCycle(id, (current) => ({ ...current, proposals: [...current.proposals, proposal] }));
+      return proposal.id;
+    },
+    saveProposal: (cycleId, proposal) => updateCycle(cycleId, (cycle) => ({
+      ...cycle,
+      proposals: cycle.proposals.map((item) => item.id === proposal.id && !item.confirmedAt ? proposal : item),
+    })),
+    confirm: (cycleId, id) => {
+      const state = get();
+      const cycle = state.cycles.find((item) => item.id === cycleId);
+      const proposal = cycle?.proposals.find((item) => item.id === id);
+      if (!cycle || !proposal || proposal.confirmedAt || proposal.revision !== cycle.revision ||
+        proposal.referenceRevision !== state.referenceRevision || getPendingEvents(proposal).length ||
+        !proposal.sittings.length || proposal.sittings.some((sitting) => sittingProblems(proposal, sitting).length)) return false;
+      state.saveProposal(cycleId, { ...proposal, confirmedAt: new Date().toISOString() });
+      return true;
+    },
+  };
+}, { name: isDemo ? "smart-exam-demo-workspace-v1" : "smart-exam-local-workspace-v1" }));
