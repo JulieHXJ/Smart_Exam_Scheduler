@@ -8,7 +8,7 @@ from pydantic import BaseModel, TypeAdapter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.auth.core import require_admin
-from app.imports.study_plan_pdf import parse_study_plan
+from app.imports.study_plan_pdf import preview_study_plan
 from app.imports.spreadsheets import preview_workbook, workbook_buffer
 
 router = APIRouter(prefix="/imports", dependencies=[Depends(require_admin)])
@@ -40,7 +40,7 @@ def preview(
         if kind == "exams":
             if extension != ".pdf":
                 raise ValueError("Choose a Study Plan PDF.")
-            documents = parse_study_plan(workbook_buffer(file.file), filename)
+            documents = preview_study_plan(workbook_buffer(file.file), filename)
             rows, notes, review = [], [], []
             audit = {"ready": [], "review": review, "excluded": [], "prerequisites": []}
             for document in documents:
