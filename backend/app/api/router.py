@@ -7,6 +7,7 @@ from app.api.planning_cycle import router as planning_cycles_router
 from app.api.rooms import router as rooms_router
 from app.api.proposals import router as proposals_router
 from app.api.auth import router as auth_router
+from app.api.spreadsheet_imports import router as spreadsheet_imports_router
 
 from app.auth.core import get_current_user, require_admin
 
@@ -15,6 +16,7 @@ router = APIRouter()
 
 # Public authentication endpoints
 router.include_router(auth_router)
+router.include_router(spreadsheet_imports_router)
 
 # Protected planning endpoints
 router.include_router(

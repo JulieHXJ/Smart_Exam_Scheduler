@@ -1,4 +1,4 @@
-"""Parse the supplied IIS compulsory and elective study plans (SPO 2021/2024)."""
+"""Parse the supported THA study-plan PDF tables."""
 
 import re
 from collections import Counter
@@ -17,20 +17,31 @@ HEADERS = (
     ("Fach", "Prüfungs- nummer", "Erstprüfer", "Zweitprüfer",
      "Art", "Benotung", "Anmerkung"),
 )
-PLAN_TITLE = re.compile(r"International Information Systems \(Bachelor\) SPO ([0-9]{4})", re.I)
-ELECTIVE_TITLES = {
-    "Required Elective Modules Bachelor International Information Systems",
-    "Wahlpflichtfächer Bachelor International Information Systems",
+PROGRAMS = {
+    ("international information systems", "bachelor"): "IIS",
+    ("informatik", "bachelor"): "IN",
+    ("wirtschaftsinformatik", "bachelor"): "WI",
+    ("technische informatik", "bachelor"): "TI",
+    ("künstliche intelligenz und robotik", "bachelor"): "KIR",
+    ("systems engineering", "bachelor"): "SE",
+    ("it-projekt- und prozessmanagement", "master"): "ITPM",
+    ("informatik", "master"): "MIN",
+    ("business information systems", "master"): "BIS",
 }
+PLAN_TITLE = re.compile(r"(.+?) \((Bachelor|Master)\) SPO ([0-9]{4})", re.I)
+ELECTIVE_TITLE = re.compile(
+    r"(?:Required Elective Modules|Wahlpflichtfächer) (Bachelor|Master) (.+)", re.I,
+)
 TERM = re.compile(
-    r"(?:Examinations(?: and study plan)? in|Prüfungen(?: und Studienplan)? im) "
-    r"((?:winter|summer) semester \d{4}/\d{4}|(?:Winter|Sommer)semester \d{4}(?:/\d{4})?)",
+    r"(?:Examinations(?: and study plan)? in|Prüfungen(?: und Studienplan)? im|Prüfungen und Leistungsnachweise im|Wahlpflichtprüfungen im) "
+    r"((?:winter|summer) semester \d{4}(?:/\d{4})?|(?:Winter|Sommer)semester \d{4}(?:/\d{4})?)",
     re.I,
 )
-PREFIX = re.compile(r"IIS SPO ([0-9]{4}) (?:with|mit) ([0-9]+)[xX]+")
+PREFIX = re.compile(r"(?:(IIS|IN|WI|TI|KIR|SE|ITPM|BIS|MIN) )?SPO (\d{4}) (?:with|mit) ([0-9]+)[xX]+")
+MASTER_TITLE = "Business Information Systems (Master) und Informatik (Master)"
 SEMESTER = re.compile(r"([1-9][0-9]*)(?:(?:st|nd|rd|th) semester|\. Semester)", re.I)
 FIXED_EXAM = re.compile(
-    r"^(written examination|schriftliche prüfung|elektronische prüfung)"
+    r"^(written examination|schriftliche prüfung|elektronische prüfung|klausur)"
     r"(?: \((?:written examination|klausur)\))?[, ]+([1-9][0-9]*) (?:minutes?|minuten)\b",
     re.I,
 )
@@ -84,30 +95,38 @@ def table_rows(rectangles):
         yield sorted(cells, key=lambda item: item["x0"])
 
 
-def read_pdf(path: Path) -> tuple[dict, list[SourceRow]]:
+def _read_pdf(path, filename: str) -> tuple[dict, list[SourceRow]]:
     rows = []
     semester = None
     columns = None
     with pdfplumber.open(path) as pdf:
         if not pdf.pages:
             raise ValueError("PDF has no pages")
-        lines = pdf.pages[0].extract_text(x_tolerance=1).splitlines()
-        plan = next(filter(None, map(PLAN_TITLE.fullmatch, lines)), None)
-        elective = any(line in ELECTIVE_TITLES for line in lines)
+        lines = [normalized(line) for line in (pdf.pages[0].extract_text(x_tolerance=1) or "").splitlines()]
+        plan = next((heading for line in lines if (heading := PLAN_TITLE.fullmatch(line))
+                     and (heading[1].casefold(), heading[2].casefold()) in PROGRAMS), None)
+        elective = next((heading for line in lines if (heading := ELECTIVE_TITLE.fullmatch(line))
+                         and (heading[2].casefold(), heading[1].casefold()) in PROGRAMS), None)
+        program = PROGRAMS[plan[1].casefold(), plan[2].casefold()] if plan else (
+            PROGRAMS[elective[2].casefold(), elective[1].casefold()] if elective else None
+        )
+        master = MASTER_TITLE in lines or (not plan and any(
+            line.casefold() in {"informatik (master)", "business information systems (master)"} for line in lines
+        ) and any(line.casefold().startswith("wahlpflichtprüfungen im ") for line in lines))
         term = next(filter(None, map(TERM.fullmatch, lines)), None)
-        if (not plan and not elective) or not term:
-            raise ValueError("unsupported PDF heading; expected an IIS compulsory or elective study plan")
-        prefixes = dict(PREFIX.findall(" ".join(lines)))
-        if elective and not prefixes:
+        if (not plan and not elective and not master) or not term:
+            raise ValueError("unsupported PDF heading or semester. Use the THA Prüfungen und Studienplan PDF with a recognised programme title and a SPO version.")
+        prefixes = {(code or program, year): prefix for code, year, prefix in PREFIX.findall(" ".join(lines))}
+        if (elective or master) and not prefixes:
             raise ValueError("elective PDF: missing SPO-to-exam-number legend")
         metadata = {
-            "source_file": path.name, "source_term": term[1],
-            "kind": "elective" if elective else "compulsory",
-            "spo_version": plan[1] if plan else None, "prefixes": prefixes,
+            "source_file": filename, "source_term": term[1], "program_code": program,
+            "kind": "elective" if elective or master else "compulsory",
+            "spo_version": plan[3] if plan else None, "prefixes": prefixes,
         }
         for page in pdf.pages:
-            text = page.extract_text(x_tolerance=1)
-            if not page.rects and text.startswith("Details of the practical semester"):
+            text = page.extract_text(x_tolerance=1) or ""
+            if not page.rects and text.startswith(("Details of the practical semester", "Details zum Praxissemester")):
                 continue
             if not page.rects:
                 raise ValueError(f"page {page.page_number}: missing study-plan table")
@@ -124,9 +143,14 @@ def read_pdf(path: Path) -> tuple[dict, list[SourceRow]]:
                     columns = positions
                 elif (heading := SEMESTER.fullmatch(values[0])) and not any(values[1:]):
                     semester = int(heading[1])
-                elif normalized(values[0]) == "Wahlpflichtmodule" and not any(values[1:]):
+                elif not any(values[1:]) and (
+                    normalized(values[0]) in {
+                        "Wahlpflichtmodule", "Wahlpflichtfächer", "Wissenschaftliche Grundlagen",
+                        "Systemarchitekturen", "Vertiefung",
+                    } or re.match(r"^Kompetenzfeld\s+[A-Z](?:\s*[:–-]\s*|\s+)", normalized(values[0]), re.I)
+                ):
                     continue
-                elif columns == positions and values[0] and values[4] and (elective or semester):
+                elif columns == positions and values[0] and values[4] and (elective or master or semester or (plan and plan[2].casefold() == "master")):
                     rows.append(SourceRow(page.page_number, semester, *values))
                 else:
                     raise ValueError(f"page {page.page_number}: unexpected table row near {values[0]!r}")
@@ -141,7 +165,7 @@ def is_practice(row: SourceRow) -> bool:
 
 
 def classify(
-    row: SourceRow, spo_version: str, duplicated: bool, mandatory: bool = True,
+    row: SourceRow, spo_version: str, duplicated: bool, mandatory: bool = True, program: str = "IIS",
 ) -> tuple[str, str, dict | None]:
     title = normalized(row.title)
     description = normalized(row.description).casefold()
@@ -155,7 +179,7 @@ def classify(
         return "review", "exam number appears more than once in the selected SPO", None
     exam = FIXED_EXAM.match(description)
     database_final = (
-        mandatory and (spo_version, row.exam_number) in {("2024", "9872030"), ("2021", "9770050")}
+        mandatory and program == "IIS" and (spo_version, row.exam_number) in {("2024", "9872030"), ("2021", "9770050")}
         and "database systems" in title.casefold() and exam is not None and int(exam[2]) == 90
     )
     if any(word in description for word in ("portfolio", "alternativ")) and not database_final:
@@ -173,25 +197,39 @@ def classify(
     }
 
 
-def select_elective_rows(rows: list[SourceRow], metadata: dict, spo_version: str) -> list[SourceRow]:
-    prefixes = metadata["prefixes"]
-    if spo_version not in prefixes:
-        raise ValueError(f"SPO {spo_version} is not in the elective PDF legend; available: {', '.join(prefixes)}")
+def read_pdf(path: Path) -> tuple[dict, list[SourceRow]]:
+    metadata, rows = _read_pdf(path, path.name)
+    program = metadata["program_code"]
+    if program != "IIS":
+        raise ValueError("unsupported PDF heading; expected an IIS study plan")
+    metadata["prefixes"] = {year: prefix for (_, year), prefix in metadata["prefixes"].items()}
+    return metadata, rows
+
+
+def _select_numbers(rows, prefixes, key, spo_version, *, strict):
+    if key not in prefixes:
+        raise ValueError(f"SPO {spo_version} is not in the elective PDF legend")
     selected = []
     for row in rows:
         numbers = re.findall(r"\b[0-9]{7}\b", row.exam_number)
         residue = re.sub(r"\b[0-9]{7}\b|[\s,;–—-]", "", row.exam_number)
-        if residue or any(not any(n.startswith(prefix) for prefix in prefixes.values()) for n in numbers):
+        matching = [number for number in numbers if number.startswith(prefixes[key])]
+        unknown = any(not any(number.startswith(prefix) for prefix in prefixes.values()) for number in numbers)
+        if strict and (residue or unknown):
             raise ValueError(f"page {row.page}, {row.title!r}: unrecognised exam-number cell {row.exam_number!r}")
-        matching = [number for number in numbers if number.startswith(prefixes[spo_version])]
-        if len(matching) > 1:
+        if strict and len(matching) > 1:
             raise ValueError(f"page {row.page}: multiple exam numbers for SPO {spo_version}: {matching}")
-        number = matching[0] if matching else ""
+        number = matching[0] if len(matching) == 1 and not unknown and not re.sub(r"[?xX]", "", residue) else ""
         selected.append(replace(row, exam_number=number, source_numbers=row.exam_number))
     return selected
 
 
+def select_elective_rows(rows: list[SourceRow], metadata: dict, spo_version: str) -> list[SourceRow]:
+    return _select_numbers(rows, metadata["prefixes"], spo_version, spo_version, strict=True)
+
+
 def parse_study_plan(path: Path, spo_version: str | None = None) -> dict:
+    """Parse a single IIS plan for the database importer."""
     try:
         metadata, rows = read_pdf(path)
     except (PDFPasswordIncorrect, PDFSyntaxError, PdfminerException) as exc:
@@ -204,23 +242,51 @@ def parse_study_plan(path: Path, spo_version: str | None = None) -> dict:
             raise ValueError("select a SPO version when parsing an elective PDF")
         source_spo = spo_version
         rows = select_elective_rows(rows, metadata, source_spo)
+    return _parse_rows(metadata, rows, "IIS", source_spo, mandatory, strict=True)
+
+
+def preview_study_plan(path, filename: str) -> list[dict]:
+    """Build upload previews and audits for each programme and SPO in a PDF."""
+    try:
+        metadata, rows = _read_pdf(path, filename)
+    except (PDFPasswordIncorrect, PDFSyntaxError, PdfminerException) as exc:
+        raise ValueError(f"cannot read PDF: {exc}") from exc
+    if metadata["kind"] == "compulsory":
+        return [_parse_rows(metadata, rows, metadata["program_code"], metadata["spo_version"], True, strict=False)]
+    prefixes = metadata["prefixes"]
+    return [
+        _parse_rows(
+            metadata, _select_numbers(rows, prefixes, (program, year), year, strict=False),
+            program, year, False, strict=False,
+        )
+        for program, year in prefixes
+    ]
+
+
+def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
     counts = Counter(row.exam_number for row in rows)
     payload = {
-        "program_code": "IIS", "spo_version": source_spo,
+        "program_code": program, "spo_version": source_spo,
         "source_file": metadata["source_file"], "source_term": metadata["source_term"],
         "exams": [], "prerequisites": [], "review": [], "excluded": [],
     }
     practice_rows = [row for row in rows if is_practice(row)]
     used_practices = set()
     for row in rows:
-        status, reason, exam = classify(row, source_spo, counts[row.exam_number] > 1, mandatory)
+        status, reason, exam = classify(row, source_spo, counts[row.exam_number] > 1, mandatory, program)
         if not mandatory and row.source_numbers and not row.exam_number:
-            reason = "no official exam number for the selected SPO"
+            reason = (
+                "no official exam number for the selected SPO" if strict
+                else "no unambiguous exam number matching the source legend and selected SPO"
+            )
         if status == "prerequisite":
             continue
         if status != "exam":
             payload[status].append({**asdict(row), "reason": reason})
             continue
+        if not strict:
+            exam["first_examiner"] = normalized(row.first_examiner)
+            exam["second_examiner"] = normalized(row.second_examiner)
         note = normalized(row.note)
         if "Requirements for participation:" in note or "Zulassungsvoraussetzung:" in note:
             reference = re.search(
@@ -229,13 +295,21 @@ def parse_study_plan(path: Path, spo_version: str | None = None) -> dict:
                 note,
             )
             if reference is None:
-                raise ValueError(f"page {row.page}, exam {row.exam_number}: cannot resolve prerequisite note")
+                if strict:
+                    raise ValueError(f"page {row.page}, exam {row.exam_number}: cannot resolve prerequisite note")
+                payload["review"].append({**asdict(row), "reason": "cannot resolve the prerequisite note"})
+                continue
             matches = [practice for practice in practice_rows if base_title(practice.title) == base_title(reference[1])]
             if len(matches) != 1 or not re.fullmatch(r"[0-9]+", matches[0].exam_number):
-                raise ValueError(
-                    f"page {row.page}, exam {row.exam_number}: expected one numbered BZV "
-                    f"matching {reference[1]!r}, found {len(matches)}"
-                )
+                if strict:
+                    raise ValueError(
+                        f"page {row.page}, exam {row.exam_number}: expected one numbered BZV "
+                        f"matching {reference[1]!r}, found {len(matches)}"
+                    )
+                payload["review"].append({
+                    **asdict(row), "reason": f"no unique numbered BZV matching {reference[1]!r}",
+                })
+                continue
             practice = matches[0]
             payload["prerequisites"].append({
                 "exam_number": row.exam_number, "prerequisite_number": practice.exam_number,
@@ -246,4 +320,10 @@ def parse_study_plan(path: Path, spo_version: str | None = None) -> dict:
     for row in practice_rows:
         if row not in used_practices:
             payload["review"].append({**asdict(row), "reason": "BZV could not be linked to an importable final exam"})
+    if not strict:
+        payload["source_row_count"] = len(rows)
+        payload["prerequisite_rows"] = [
+            {**asdict(row), "reason": "BZV linked as a prerequisite"}
+            for row in practice_rows if row in used_practices
+        ]
     return payload
