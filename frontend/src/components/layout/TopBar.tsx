@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+//bearbeitet von Larissa wegen Homescreen
+//import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+
 import { Bell, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ThemeToggle } from "./ThemeToggle";
+
+//von Larissa für Homescreen
+import { Loader2, Sparkles } from "lucide-react";
+import { useTerm } from "@/features/terms/store";
+import { useOptimize } from "@/features/dashboard/hooks";
 
 const TERMS = [
   { value: "ws2026", label: "Winter semester 2026/27" },
@@ -11,7 +19,13 @@ const TERMS = [
 ];
 
 export function TopBar() {
-  const [term, setTerm] = useState(TERMS[0].value);
+
+  //von Larissa bearbeitet für Homescreen
+  //const [term, setTerm] = useState(TERMS[0].value);
+  const term = useTerm((s) => s.termId);
+  const setTerm = useTerm((s) => s.setTermId);
+  const optimize = useOptimize();
+
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -76,6 +90,19 @@ export function TopBar() {
             aria-hidden
           />
         </Button>
+        
+    
+        <Button
+          className="h-10 gap-2 px-4 font-semibold"
+          onClick={() => optimize.mutate()}
+          disabled={optimize.isPending}
+        >
+          {optimize.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+          <span className="hidden sm:inline">
+            {optimize.isPending ? "Optimizing…" : "Optimize with AI"}
+          </span>
+        </Button>
+
 
         <ThemeToggle />
 
