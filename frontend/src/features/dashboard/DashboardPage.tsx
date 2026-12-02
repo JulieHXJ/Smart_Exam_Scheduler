@@ -12,7 +12,7 @@ export function DashboardPage() {
       <DashboardHeader />
       <WorkflowProgress />
       <DashboardStats />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <ConflictsCard />
         <AISuggestionsCard />
       </div>

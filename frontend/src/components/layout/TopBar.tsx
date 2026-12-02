@@ -40,10 +40,10 @@ export function TopBar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-4 border-b bg-background px-6">
+    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-3 sm:gap-4 sm:px-6">
       <SidebarTrigger />
 
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <span className="size-2 rounded-full bg-primary" aria-hidden />
         <div className="leading-tight">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
@@ -53,7 +53,7 @@ export function TopBar() {
             value={term}
             onChange={(event) => setTerm(event.target.value)}
             aria-label="Active term"
-            className="h-7 cursor-pointer appearance-none rounded-md border-0 bg-transparent p-0 pr-2 text-sm font-semibold shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-7 max-w-[8.5rem] cursor-pointer appearance-none truncate rounded-md border-0 bg-transparent p-0 pr-2 text-sm font-semibold shadow-none outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-none"
           >
             {TERMS.map((t) => (
               <option key={t.value} value={t.value}>
@@ -65,7 +65,7 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex items-center gap-3">
-        <div className="relative hidden w-80 md:block">
+        <div className="relative hidden w-full max-w-80 min-w-0 lg:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}

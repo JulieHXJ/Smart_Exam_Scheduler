@@ -54,14 +54,14 @@ export function WorkflowProgress() {
               </Button>
             </div>
 
-            <ol className="mt-6 flex flex-col gap-4 md:flex-row md:items-center md:gap-0">
+            <ol className="mt-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:gap-0">
               {data.steps.map((step, i) => {
                 const isLast = i === data.steps.length - 1;
                 return (
                   <li
                     key={step.id}
                     aria-current={step.status === "current" ? "step" : undefined}
-                    className={cn("flex items-center gap-3 md:gap-3", !isLast && "md:flex-1")}
+                    className={cn("flex items-center gap-3", !isLast && "xl:flex-1")}
                   >
                     <StepDot status={step.status} index={i} />
                     <div className="leading-tight">
@@ -81,7 +81,7 @@ export function WorkflowProgress() {
                       <span
                         aria-hidden
                         className={cn(
-                          "ml-3 hidden h-px flex-1 md:block",
+                          "ml-3 hidden h-px flex-1 xl:block",
                           step.status === "completed" ? "bg-primary/60" : "bg-border",
                         )}
                       />

@@ -10,9 +10,9 @@ export function AppLayout() {
     <TooltipProvider delayDuration={200}>
       <SidebarProvider style={{ "--sidebar-width": "15rem" } as CSSProperties}>
         <AppSidebar />
-        <SidebarInset className="bg-muted/40">
+        <SidebarInset className="min-w-0 bg-muted/40">
           <TopBar />
-          <main className="mx-auto w-full max-w-[1600px] flex-1 p-8">
+          <main className="mx-auto w-full min-w-0 max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8">
             <Outlet />
           </main>
         </SidebarInset>
