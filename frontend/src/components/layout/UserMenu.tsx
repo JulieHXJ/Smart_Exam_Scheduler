@@ -20,14 +20,17 @@ const ROLE_LABEL = {
   tester: "Test account",
 } as const;
 
-function displayName(email: string) {
-  return email
-    .split("@")[0]
-    .split(/[._-]/)
-    .filter(Boolean)
-    .map((part) => part[0].toUpperCase() + part.slice(1))
-    .join(" ");
-}
+//von Larissa bearbeitet für Homescreen
+//function displayName(email: string) {
+//  return email
+ //   .split("@")[0]
+  //  .split(/[._-]/)
+  //  .filter(Boolean)
+  //  .map((part) => part[0].toUpperCase() + part.slice(1))
+  //  .join(" ");
+//}
+import { displayName } from "@/features/auth/displayName";
+
 
 export function UserMenu() {
   const user = useAuth((s) => s.user);
