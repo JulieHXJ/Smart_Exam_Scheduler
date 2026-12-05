@@ -16,16 +16,27 @@ export type ExamDefinition = {
   secondExaminer?: string;
   page?: number;
 };
+export type StudyPlanReviewRow = Omit<ExamDefinition, "format" | "duration"> & {
+  id: string;
+  sourceCode: string;
+  reason: string;
+  description: string;
+  note: string;
+  suggestedFormat?: "written" | "digital" | null;
+  suggestedDuration?: number | null;
+};
 export type Room = { code: string; name: string; capacity: number; equipment: string; digital: boolean };
 export type Mapping = {
   code: string; sharedCode: string;
   sourceProgram?: string; sourceSpo?: string; targetProgram?: string; targetSpo?: string;
+  sourceTitle?: string; targetTitle?: string;
 };
 export type HistoricalEntry = {
   term: string; code: string; date: string; start: string; room: string;
   title?: string; group?: string; sourceStatus?: string;
 };
 export type Registrations = Record<string, number>;
+export type RegistrationConflicts = [string, string][];
 export type ReferenceData = {
   exams: ExamDefinition[];
   mappings: Mapping[];
@@ -36,7 +47,7 @@ export type Constraints = {
   periods: Period[];
   weekdays: Weekday[];
   slots: TimeSlot[];
-  blocks: { id: string; date: string; slotId: string; kind: "date" | "room" | "examiner"; target: string }[];
+  blocks: { id: string; date: string; slotId: string; kind: "date" | "room" | "examiner"; target: string; reason?: string }[];
 };
 export type Cycle = {
   id: string;
@@ -44,15 +55,20 @@ export type Cycle = {
   year: number;
   constraints: Constraints;
   registrations: Registrations | null;
-  registrationImport?: { file: string; previous: Registrations | null };
+  registrationConflicts?: RegistrationConflicts;
+  registrationImport?: { file: string; previous: Registrations | null; previousConflicts?: RegistrationConflicts };
   revision: number;
   proposals: Proposal[];
 };
+export type ExamCohort = { program: string; semester: string; compulsory: boolean; repeater: boolean };
 export type ExamEvent = {
   code: string;
   title: string;
   programs: string[];
+  cohorts?: ExamCohort[];
   examiner: string;
+  secondExaminer?: string;
+  secondExaminerEdited?: boolean;
   duration: number;
   students: number | null;
   countSource: "Registered" | "Estimated" | "Pending" | "Manual";
@@ -63,8 +79,36 @@ export type ExamEvent = {
   examinerEdited?: boolean;
   durationEdited?: boolean;
   manual?: true;
+  sittingRules?: Record<number, SittingRule>;
 };
-export type Sitting = { code: string; number: number; date: string; slotId: string; room: string };
+export type SittingRule = {
+  time?: { kind: "date"; date: string } | { kind: "slot"; date: string; slotId: string; start: string; end: string };
+  room?: string;
+  manual?: boolean;
+  manualSlot?: { start: string; end: string };
+};
+export type Sitting = { code: string; number: number; date: string; slotId: string; room: string; secondRoom?: string };
+
+export function sittingRooms(sitting: Sitting) {
+  return sitting.secondRoom ? [sitting.room, sitting.secondRoom] : [sitting.room];
+}
+
+export function sittingKey(sitting: Pick<Sitting, "code" | "number">) {
+  return `${sitting.code}:${sitting.number}`;
+}
+
+export function sittingRoomLabel(proposal: Proposal, sitting: Sitting) {
+  return sittingRooms(sitting).map((code) => proposal.rooms.find((room) => room.code === code)?.name ?? code).join(" + ");
+}
+
+export function sittingRuleLabels(rule?: SittingRule) {
+  return [
+    rule?.time?.kind === "date" && `Fixed date · ${rule.time.date}`,
+    rule?.time?.kind === "slot" && `Fixed slot · ${rule.time.date} ${rule.time.start}–${rule.time.end}`,
+    rule?.room && `Fixed room · ${rule.room}`,
+    rule?.manual && "Manually managed",
+  ].filter(Boolean);
+}
 export type Proposal = {
   id: string;
   version: number;
@@ -75,15 +119,16 @@ export type Proposal = {
   constraints: Constraints;
   rooms: Room[];
   events: ExamEvent[];
+  registrationConflicts?: Record<string, string[]>;
   sittings: Sitting[];
 };
 export type ImportKind = "exams" | "mappings" | "rooms" | "history" | "registrations";
 export type ImportBatch =
-  | { kind: "exams"; rows: ExamDefinition[] }
+  | { kind: "exams"; rows: ExamDefinition[]; reviewRows?: StudyPlanReviewRow[] }
   | { kind: "mappings"; rows: Mapping[] }
   | { kind: "rooms"; rows: Room[] }
   | { kind: "history"; rows: HistoricalEntry[] }
-  | { kind: "registrations"; rows: { code: string; students: number }[] };
+  | { kind: "registrations"; rows: { code: string; students: number }[]; conflictPairs?: RegistrationConflicts };
 
 export type EditableReference = {
   [K in keyof ReferenceData]: { kind: K; row: ReferenceData[K][number] }
@@ -95,6 +140,7 @@ export type ImportAudit = {
   review?: string[];
   excluded?: string[];
   prerequisites?: string[];
+  manuallyApproved?: string[];
 };
 
 export type ImportRecord = {

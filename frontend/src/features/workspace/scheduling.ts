@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import { getExaminationDates, slotMinutes } from "@/features/planning/draft/capacity";
+import { getExaminationDates, slotMinutes, toMinutes } from "@/features/planning/draft/capacity";
 import { validateConfig } from "@/features/planning/draft/validation";
-import type { Constraints, Cycle, ExamEvent, Mapping, Proposal, ReferenceData, Sitting } from "./model";
+import { sittingKey, sittingRoomLabel, sittingRooms, type Constraints, type Cycle, type ExamEvent, type Mapping, type Proposal, type ReferenceData, type Sitting } from "./model";
 
 export function examDates(constraints: Constraints) {
   return [...new Set(constraints.periods.flatMap(({ start, end }) =>
@@ -59,11 +59,18 @@ export function activeMappings(reference: ReferenceData) {
 }
 
 export function sharedCode(code: string, reference: ReferenceData) {
-  const mapping = reference.mappings.find((item) => item.code === code);
-  if (!mapping) return code;
-  if (!mapping.sourceProgram && !mapping.sourceSpo && !mapping.targetProgram && !mapping.targetSpo) return mapping.sharedCode;
-  const { source, target } = mappingEndpoints(mapping, reference);
-  return source && target ? mapping.sharedCode : code;
+  const visited = new Set<string>();
+  let current = code;
+  while (!visited.has(current)) {
+    visited.add(current);
+    const mapping = reference.mappings.find((item) => item.code === current);
+    if (!mapping) return current;
+    const scoped = mapping.sourceProgram || mapping.sourceSpo || mapping.targetProgram || mapping.targetSpo;
+    const endpoints = scoped ? mappingEndpoints(mapping, reference) : undefined;
+    if (endpoints && (!endpoints.source || !endpoints.target)) return current;
+    current = mapping.sharedCode;
+  }
+  return code;
 }
 
 export function registrationIssues(reference: ReferenceData, codes: string[]) {
@@ -99,6 +106,13 @@ function prepareEvents(cycle: Cycle, reference: ReferenceData, referenceRevision
       code,
       title: definition.title,
       programs: [...new Set(definitions.map((exam) => exam.program))],
+      cohorts: definitions.map((entry) => ({
+        program: entry.program.trim().toUpperCase(), semester: entry.semester.trim(),
+        compulsory: /\b(mandatory|compulsory|pflicht|pflichtmodul|pflichtmodule)\b/i.test(entry.requirement),
+        repeater: /\b(repeater|repeat|wiederholung)\b/i.test(entry.requirement),
+      })),
+      secondExaminer: prior?.secondExaminerEdited ? prior.secondExaminer : definition.secondExaminer,
+      secondExaminerEdited: prior?.secondExaminerEdited,
       examiner: prior && (prior.examinerEdited ?? !referenceChanged) ? prior.examiner
         : definition.examiner || definitions.find((exam) => exam.examiner)?.examiner || "",
       duration: prior && (prior.durationEdited ?? !referenceChanged) ? prior.duration : definition.duration,
@@ -110,44 +124,156 @@ function prepareEvents(cycle: Cycle, reference: ReferenceData, referenceRevision
       sittings: prior?.sittings ?? 1,
       excluded: prior?.scopeEdited ? prior.excluded : registered === 0,
       scopeEdited: prior?.scopeEdited,
+      sittingRules: prior?.sittingRules,
     }];
   });
   return [...events, ...(previous?.events.filter((event) => event.manual && !groups.has(event.code)) ?? [])];
 }
 
+export function adjacentRooms(first: string, second: string) {
+  const pattern = /^([A-Z]+)([0-9])\.([0-9]+)$/i;
+  const left = pattern.exec(first.trim());
+  const right = pattern.exec(second.trim());
+  return !!left && !!right && left[1].toUpperCase() === right[1].toUpperCase() &&
+    left[2] === right[2] && Math.abs(Number(left[3]) - Number(right[3])) === 1;
+}
+
+function assignedExaminers(event: ExamEvent) {
+  return [event.examiner, event.secondExaminer].flatMap((name) => name?.trim() ? [name.trim().toLowerCase()] : []);
+}
+
+function programCodes(event: ExamEvent) {
+  return event.programs.map((program) => program.trim().toUpperCase()).filter(Boolean);
+}
+
 export function sittingProblems(proposal: Proposal, sitting: Sitting, availableDates = new Set(examDates(proposal.constraints))) {
   const event = proposal.events.find((item) => item.code === sitting.code);
   const slot = proposal.constraints.slots.find((item) => item.id === sitting.slotId);
-  const room = proposal.rooms.find((item) => item.code === sitting.room);
-  if (!event || !slot || !room) return ["Choose a valid exam, time slot and room."];
+  const codes = sittingRooms(sitting);
+  const rooms = proposal.rooms.filter((room) => codes.includes(room.code));
+  if (!event || !slot || rooms.length !== codes.length) return ["Choose a valid exam, time slot and distinct rooms."];
+  const rule = event.sittingRules?.[sitting.number];
   const problems: string[] = [];
+  if (rule?.time && sitting.date !== rule.time.date) problems.push("This exam has a fixed date.");
+  if (rule?.time?.kind === "slot" && (sitting.slotId !== rule.time.slotId || slot.start !== rule.time.start || slot.end !== rule.time.end)) {
+    problems.push("The fixed slot no longer matches the configured slot.");
+  }
+  if (rule?.manualSlot && (slot.start !== rule.manualSlot.start || slot.end !== rule.manualSlot.end)) {
+    problems.push("The slot for this manually managed sitting has changed.");
+  }
+  if (rule?.room && (sitting.room !== rule.room || sitting.secondRoom)) problems.push("This exam requires its fixed room.");
+  if (sitting.secondRoom && !adjacentRooms(sitting.room, sitting.secondRoom)) problems.push("Split rooms must be adjacent on the same floor.");
   if (!availableDates.has(sitting.date)) problems.push("Date is outside the enabled examination days.");
   if (event.duration <= 0) problems.push("Enter the exam duration.");
   if ((slotMinutes(slot.start, slot.end) ?? 0) < event.duration) problems.push("The exam is longer than the selected slot.");
-  if (event.students !== null) {
-    const sittingSize = Math.floor(event.students / event.sittings) + Number(sitting.number <= event.students % event.sittings);
-    if (room.capacity < sittingSize) problems.push("Room capacity is too small.");
+  if (event.students !== null && rooms.reduce((sum, room) => sum + room.capacity, 0) < sittingAttendance(event, sitting.number)) {
+    problems.push("Combined room capacity is too small.");
   }
-  if (event.digital && !room.digital) problems.push("This exam requires a digital room.");
+  if (rooms.some((room) => room.digital !== event.digital)) {
+    problems.push(event.digital ? "H11 · Digital exams require labs." : "H08 · Written exams require normal examination rooms.");
+  }
+  const examiners = assignedExaminers(event);
   const blocked = proposal.constraints.blocks.some((block) =>
     block.date === sitting.date && (!block.slotId || block.slotId === sitting.slotId) && (
       block.kind === "date" ||
-      (block.kind === "room" && block.target === room.code) ||
-      (block.kind === "examiner" && block.target.toLowerCase() === event.examiner.trim().toLowerCase())
+      (block.kind === "room" && codes.includes(block.target)) ||
+      (block.kind === "examiner" && examiners.includes(block.target.trim().toLowerCase()))
     ),
   );
   if (blocked) problems.push("A date, room or examiner is unavailable.");
-  const overlaps = proposal.sittings.filter((other) =>
-    (other.code !== sitting.code || other.number !== sitting.number) &&
-    other.date === sitting.date && other.slotId === sitting.slotId,
-  );
-  if (overlaps.some((other) => other.room === sitting.room)) problems.push("The room is already booked.");
-  const examiner = event.examiner.trim().toLowerCase();
-  if (examiner && overlaps.some((other) =>
-    proposal.events.find((item) => item.code === other.code)?.examiner.trim().toLowerCase() === examiner,
-  )) problems.push("The examiner is already booked.");
-  if (overlaps.some((other) => other.code === event.code)) problems.push("Two sittings of this exam overlap.");
+  const reasons = new Set<string>();
+  const start = toMinutes(slot.start);
+  const end = start + event.duration;
+  const programs = programCodes(event);
+  const compulsory = event.cohorts?.filter((cohort) => cohort.compulsory) ?? [];
+  for (const other of proposal.sittings) {
+    if (other.code === sitting.code && other.number === sitting.number) continue;
+    if (other.code === sitting.code && event.sittings > 1 && other.date !== sitting.date) {
+      reasons.add("H06/H10 · Consecutive sittings must occur on the same day.");
+    }
+    if (other.date !== sitting.date) continue;
+    const otherEvent = proposal.events.find((item) => item.code === other.code);
+    const otherSlot = proposal.constraints.slots.find((item) => item.id === other.slotId);
+    if (!otherEvent || otherEvent.excluded || !otherSlot) continue;
+    const otherStart = toMinutes(otherSlot.start);
+    const otherEnd = otherStart + otherEvent.duration;
+    const overlap = start < otherEnd && otherStart < end;
+    const gap = Math.max(start, otherStart) - Math.min(end, otherEnd);
+    if (overlap && sittingRooms(other).some((code) => codes.includes(code))) reasons.add("H07 · A room is already booked.");
+    if (overlap && assignedExaminers(otherEvent).some((name) => examiners.includes(name))) {
+      reasons.add("H03 · An assigned examiner is already booked.");
+    }
+    if (other.code === sitting.code) {
+      const expected = (sitting.number - other.number) * (event.duration + 15);
+      if (start - otherStart !== expected) reasons.add("H06/H10 · Sittings need exactly 15 minutes between them, in sitting order.");
+      continue;
+    }
+    if (overlap && proposal.registrationConflicts?.[event.code]?.includes(other.code)) {
+      reasons.add("H20 · A student is registered for both overlapping exams.");
+    }
+    if (programCodes(otherEvent).some((program) => programs.includes(program)) && gap < 30) {
+      reasons.add("H16 · Exams of the same programme require a 30-minute gap.");
+    }
+    for (const cohort of otherEvent.cohorts ?? []) {
+      if (!cohort.compulsory || !cohort.program) continue;
+      const matching = compulsory.filter((entry) => entry.program === cohort.program);
+      if (overlap && matching.length) reasons.add("H02 · Compulsory exams of the same programme overlap.");
+      if (!cohort.repeater && cohort.semester && matching.some((entry) => !entry.repeater && entry.semester === cohort.semester)) {
+        reasons.add("H15 · Regular compulsory exams of the same programme and semester share a day.");
+      }
+    }
+  }
+  problems.push(...reasons);
   return problems;
+}
+
+function sittingAttendance(event: ExamEvent, number: number) {
+  const students = event.students ?? 0;
+  return Math.floor(students / event.sittings) + Number(number <= students % event.sittings);
+}
+
+function roomChoices(proposal: Proposal, event: ExamEvent, number: number, preferredRoom?: string) {
+  const required = sittingAttendance(event, number);
+  const fixedRoom = event.sittingRules?.[number]?.room;
+  const rooms = proposal.rooms.filter((room) => room.digital === event.digital && (!fixedRoom || room.code === fixedRoom))
+    .sort((a, b) => Number(b.code === preferredRoom) - Number(a.code === preferredRoom) ||
+      a.capacity - b.capacity || a.code.localeCompare(b.code));
+  const single = rooms.filter((room) => room.capacity >= required).map((room) => ({ room: room.code }));
+  const pairs = fixedRoom || !required ? [] : rooms.flatMap((first, index) => rooms.slice(index + 1)
+    .filter((second) => adjacentRooms(first.code, second.code) && first.capacity + second.capacity >= required)
+    .map((second) => ({ room: first.code, secondRoom: second.code })));
+  return { single, pairs };
+}
+
+function* candidates(proposal: Proposal, event: ExamEvent, number: number, dates: string[], preferredRoom?: string, preferredSlot?: string) {
+  const rule = event.sittingRules?.[number];
+  const allowedDates = rule?.time ? dates.filter((date) => date === rule.time?.date) : dates;
+  const slots = proposal.constraints.slots.filter((slot) => rule?.time?.kind !== "slot" || slot.id === rule.time.slotId)
+    .sort((a, b) => Number(b.id === preferredSlot) - Number(a.id === preferredSlot) || a.start.localeCompare(b.start));
+  const { single, pairs } = roomChoices(proposal, event, number, preferredRoom);
+  // Try one room before splitting, within each date.
+  for (const date of allowedDates) {
+    for (const choices of [single, pairs]) {
+      for (const slot of slots) {
+        for (const rooms of choices) yield { code: event.code, number, date, slotId: slot.id, ...rooms };
+      }
+    }
+  }
+}
+
+export function suggestPlacements(proposal: Proposal, event: ExamEvent, number: number, preferredDate?: string, preferredSlot?: string, preferredRoom?: string) {
+  if (event.sittingRules?.[number]?.manual) return [];
+  const dates = examDates(proposal.constraints);
+  const eligible = preferredDate ? dates.filter((date) => date >= preferredDate) : dates;
+  const dateSet = new Set(eligible);
+  const suggestions: Sitting[] = [];
+  for (const candidate of candidates(proposal, event, number, eligible, preferredRoom, preferredSlot)) {
+    if (!suggestions.some((item) => item.date === candidate.date) && !sittingProblems(proposal, candidate, dateSet).length) {
+      suggestions.push(candidate);
+      if (suggestions.length === 2) break;
+    }
+  }
+  return suggestions;
 }
 
 export function getPendingEvents(proposal: Proposal) {
@@ -161,6 +287,17 @@ export function generateProposal(cycle: Cycle, reference: ReferenceData, referen
   const events = prepareEvents(cycle, reference, referenceRevision, previous);
   if (!events.length) return null;
 
+  const conflicts = new Map<string, Set<string>>();
+  for (const [first, second] of cycle.registrationConflicts ?? []) {
+    const left = sharedCode(first, reference);
+    const right = sharedCode(second, reference);
+    if (left === right) continue;
+    for (const [code, other] of [[left, right], [right, left]]) {
+      const pairs = conflicts.get(code) ?? new Set<string>();
+      pairs.add(other);
+      conflicts.set(code, pairs);
+    }
+  }
   const proposal: Proposal = {
     id: crypto.randomUUID(),
     version: cycle.proposals.length + 1,
@@ -170,44 +307,102 @@ export function generateProposal(cycle: Cycle, reference: ReferenceData, referen
     constraints: cycle.constraints,
     rooms: reference.rooms,
     events,
+    registrationConflicts: cycle.registrationConflicts && Object.fromEntries([...conflicts].map(([code, pairs]) => [code, [...pairs]])),
     sittings: [],
   };
   const dates = examDates(cycle.constraints);
   const dateSet = new Set(dates);
   const valid = (candidate: Sitting) => !sittingProblems(proposal, candidate, dateSet).length;
 
-  // Reserve viable placements from the previous proposal before filling empty slots.
-  for (const saved of previous?.sittings ?? []) {
-    const event = events.find((entry) => entry.code === saved.code);
-    if (event && !event.excluded && saved.number <= event.sittings && valid(saved)) {
-      proposal.sittings.push(saved);
-    }
+  const previousSittings = previous?.sittings ?? [];
+  const eventFor = (sitting: Sitting) => events.find((event) =>
+    event.code === sitting.code && !event.excluded && sitting.number <= event.sittings);
+
+  // Manual placements still occupy rooms when a new constraint makes them invalid.
+  for (const saved of previousSittings) {
+    if (eventFor(saved)?.sittingRules?.[saved.number]?.manual) proposal.sittings.push(saved);
   }
 
-  for (const event of events) {
-    if (event.excluded || !event.duration) continue;
+  const pending = events.filter((event) => !event.excluded && event.duration > 0).flatMap((event) =>
+    Array.from({ length: event.sittings }, (_, index) => {
+      const number = index + 1;
+      const rule = event.sittingRules?.[number];
+      return { event, number, rule, priority: Number(Boolean(rule?.time)) + Number(rule?.time?.kind === "slot") + Number(Boolean(rule?.room)) };
+    }).filter(({ rule }) => !rule?.manual),
+  ).sort((a, b) => b.priority - a.priority || sittingAttendance(b.event, b.number) - sittingAttendance(a.event, a.number));
+
+  const firstValid = (choices: Iterable<Sitting>) => {
+    for (const candidate of choices) {
+      if (valid(candidate)) return candidate;
+    }
+  };
+
+  // Place locked sittings before preserving flexible assignments.
+  for (const { event, number } of pending.filter((entry) => entry.priority > 0)) {
+    const saved = previousSittings.find((item) => item.code === event.code && item.number === number);
+    if (saved && valid(saved)) { proposal.sittings.push(saved); continue; }
     const historicalRoom = reference.history.findLast((entry) => entry.code === event.code)?.room;
-    const rooms = [...reference.rooms].filter((room) => !event.digital || room.digital).sort((a, b) =>
-      Number(b.code === historicalRoom) - Number(a.code === historicalRoom) || a.capacity - b.capacity,
-    );
-    for (let number = 1; number <= event.sittings; number++) {
-      if (proposal.sittings.some((sitting) => sitting.code === event.code && sitting.number === number)) continue;
-      const sittingSize = event.students === null ? 0 :
-        Math.floor(event.students / event.sittings) + Number(number <= event.students % event.sittings);
-      const candidateRooms = rooms.filter((room) => room.capacity >= sittingSize);
-      if (!candidateRooms.length) continue;
-      findPlacement: for (const date of dates) {
-        for (const slot of cycle.constraints.slots) {
-          for (const room of candidateRooms) {
-            const candidate = { code: event.code, number, date, slotId: slot.id, room: room.code };
-            if (valid(candidate)) {
-              proposal.sittings.push(candidate);
-              break findPlacement;
-            }
-          }
-        }
+    const placement = firstValid(candidates(proposal, event, number, dates, saved?.room ?? historicalRoom, saved?.slotId));
+    if (placement) proposal.sittings.push(placement);
+    else if (saved) proposal.sittings.push(saved); // Keep the blocked assignment visible for review.
+  }
+  for (const saved of previousSittings) {
+    const entry = pending.find(({ event, number }) => event.code === saved.code && number === saved.number);
+    if (entry?.priority === 0 && valid(saved)) proposal.sittings.push(saved);
+  }
+  for (const { event, number, priority } of pending) {
+    if (priority || proposal.sittings.some((item) => item.code === event.code && item.number === number)) continue;
+    const historicalRoom = reference.history.findLast((entry) => entry.code === event.code)?.room;
+    const placement = firstValid(candidates(proposal, event, number, dates, historicalRoom));
+    if (placement) proposal.sittings.push(placement);
+  }
+  return proposal;
+}
+
+export function proposalChanges(previous: Proposal, next: Proposal) {
+  const before = new Map(previous.sittings.map((item) => [sittingKey(item), item]));
+  const after = new Map(next.sittings.map((item) => [sittingKey(item), item]));
+  const describe = (proposal: Proposal, item?: Sitting) => {
+    if (!item) return "Unscheduled";
+    const slot = proposal.constraints.slots.find((entry) => entry.id === item.slotId);
+    return `${item.date} · ${slot ? `${slot.start}–${slot.end}` : "Unavailable slot"} · ${sittingRoomLabel(proposal, item)}`;
+  };
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap((key) => {
+    const original = before.get(key);
+    const updated = after.get(key);
+    const from = describe(previous, original);
+    const to = describe(next, updated);
+    if (from === to && (!original || !updated ||
+      (original.slotId === updated.slotId && sittingRooms(original).join("|") === sittingRooms(updated).join("|")))) return [];
+    const sitting = updated ?? original!;
+    const event = next.events.find((item) => item.code === sitting.code) ?? previous.events.find((item) => item.code === sitting.code);
+    return [{ key, title: `${event?.title ?? sitting.code} · Sitting ${sitting.number}`, from, to }];
+  });
+}
+
+export function proposalAdvisories(proposal: Proposal) {
+  const warnings: string[] = [];
+  const information: string[] = [];
+  const dayProgrammes = new Map<string, Set<string>>();
+  for (const event of proposal.events.filter((entry) => !entry.excluded)) {
+    const sittings = proposal.sittings.filter((sitting) => sitting.code === event.code);
+    if (event.students === null || !event.examiner || !event.cohorts?.some((cohort) => cohort.program)) {
+      information.push(`${event.code} · Review attendance, examiner or programme data.`);
+    }
+    for (const sitting of sittings) {
+      for (const program of programCodes(event)) {
+        const key = `${sitting.date} · ${program}`;
+        const exams = dayProgrammes.get(key) ?? new Set<string>();
+        exams.add(event.code);
+        dayProgrammes.set(key, exams);
       }
     }
   }
-  return proposal;
+  for (const [key, exams] of dayProgrammes) {
+    if (exams.size > 2) warnings.push(`S05 · ${key} has ${exams.size} exams.`);
+  }
+  information.unshift(proposal.registrationConflicts
+    ? "H20 · Clash checks cover the exam pairs in the supplied registration export."
+    : "H20 · Student-level clashes are not verified by aggregate registration counts.");
+  return { warnings, information };
 }

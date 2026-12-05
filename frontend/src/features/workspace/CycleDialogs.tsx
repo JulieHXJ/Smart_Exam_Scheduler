@@ -124,8 +124,8 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
   const reference = useWorkspace((state) => state.reference);
   const dates = periodError(config.periods) ? [] : examDates(config);
   const examinerNames = [...new Set([
-    ...reference.exams.map((exam) => exam.examiner),
-    ...(cycle.proposals.at(-1)?.events.map((exam) => exam.examiner) ?? []),
+    ...reference.exams.flatMap((exam) => [exam.examiner, exam.secondExaminer ?? ""]),
+    ...(cycle.proposals.at(-1)?.events.flatMap((exam) => [exam.examiner, exam.secondExaminer ?? ""]) ?? []),
   ].filter(Boolean))].sort();
   const issue = constraintsError(config);
   const invalidBlocks = config.blocks.some((block) => !dates.includes(block.date) ||
@@ -150,22 +150,25 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
         </fieldset>
         <SlotFields slots={config.slots} onChange={(slots) => setConfig({ ...config, slots })} />
         <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-semibold">Holidays and availability exceptions</legend>
+          <legend className="mb-2 text-sm font-semibold">Holidays, reservations and availability exceptions</legend>
           {config.blocks.map((block, index) => {
             const edit = (patch: Partial<typeof block>) => setConfig({
               ...config, blocks: config.blocks.map((item) => block.id === item.id ? { ...item, ...patch } : item),
             });
             return <div key={block.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
               <Field label="Applies to"><Select value={block.kind} onChange={(e) => edit({ kind: e.target.value as typeof block.kind, target: "" })}>
-                <option value="date">All resources</option><option value="room">A room</option><option value="examiner">An examiner</option>
+                <option value="date">All resources</option><option value="room">Room reservation / unavailability</option><option value="examiner">An examiner</option>
               </Select></Field>
               <Field label="Date"><Input type="date" value={block.date} onChange={(e) => edit({ date: e.target.value })} /></Field>
               <Field label="Time slot"><Select value={block.slotId} onChange={(e) => edit({ slotId: e.target.value })}>
                 <option value="">All day</option>{config.slots.map((slot) => <option value={slot.id} key={slot.id}>{slot.start}–{slot.end}</option>)}
               </Select></Field>
-              {block.kind === "room" && <Field label="Unavailable room"><Select value={block.target} onChange={(e) => edit({ target: e.target.value })}>
+              {block.kind === "room" && <Field label="Reserved or unavailable room"><Select value={block.target} onChange={(e) => edit({ target: e.target.value })}>
                 <option value="">Choose room</option>{reference.rooms.map((room) => <option key={room.code} value={room.code}>{room.name}</option>)}
               </Select></Field>}
+              {block.kind === "room" && <Field label="Reservation reason (optional)">
+                <Input value={block.reason ?? ""} placeholder="External exam or event" onChange={(e) => edit({ reason: e.target.value })} />
+              </Field>}
               {block.kind === "examiner" && <Field label="Unavailable examiner"><Input list={`examiners-${block.id}`} value={block.target} onChange={(e) => edit({ target: e.target.value })} />
                 <datalist id={`examiners-${block.id}`}>{examinerNames.map((name) => <option key={name} value={name} />)}</datalist>
               </Field>}

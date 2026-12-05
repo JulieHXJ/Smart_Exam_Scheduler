@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 from app.auth.core import require_admin
+from app.imports import study_plan_pdf
 from app.main import app
 
 
@@ -40,8 +41,12 @@ def test_mapping_preview_reads_spo_and_deduplicates_workbook_sheets():
             app.dependency_overrides.pop(require_admin)
     assert response.status_code == 200
     result = response.json()
-    assert result["rows"] == [{"code": "3975460", "sharedCode": "3977300"}]
-    assert "SPO 2014 → SPO 2025" in result["notes"][0]
+    assert result["rows"] == [{
+        "code": "3975460", "sharedCode": "3977300",
+        "sourceProgram": "WI", "sourceSpo": "2014", "sourceTitle": "Old exam",
+        "targetProgram": "WI", "targetSpo": "2025", "targetTitle": "New exam",
+    }]
+    assert "WI SPO 2014 → WI SPO 2025" in result["notes"][0]
     assert "1 pairs to review" in result["notes"][1]
     assert "1 repeated pairs" in result["notes"][1]
     assert len(result["audit"]["ready"]) == 1
@@ -51,7 +56,8 @@ def test_registration_preview_counts_unique_students_and_checks_term():
     header = ["psem", "Matrikelnummer", "pnr", "nachname"]
     workbook = workbook_file(
         ("Anmeldungen 1_ANONYM", [header, ["20252", "A1", 3975460, "Example"],
-                                ["20252", "A1", 3977300, "Example"], ["20252", "A2", 3977300, "Other"]]),
+                                ["20252", "A1", 3977300, "Example"], ["20252", "A2", 3977300, "Other"],
+                                ["20252", "A2", 4000000, "Other"]]),
         ("Duplicate export", [header, ["20252", "A2", 3977300, "Other"]]),
     )
     app.dependency_overrides[require_admin] = lambda: {"role": "admin"}
@@ -64,8 +70,9 @@ def test_registration_preview_counts_unique_students_and_checks_term():
     finally:
         app.dependency_overrides.pop(require_admin)
     assert result.status_code == 200
-    assert result.json()["rows"] == [{"code": "3977300", "students": 2}]
-    assert "A1" not in result.text and "Example" not in result.text
+    assert result.json()["rows"] == [{"code": "3977300", "students": 2}, {"code": "4000000", "students": 1}]
+    assert result.json()["conflictPairs"] == [["3975460", "3977300"], ["3977300", "4000000"]]
+    assert all(value not in result.text for value in ("A1", "A2", "Example", "Other"))
     assert wrong_term.status_code == 422
     assert "WS 2025" in wrong_term.json()["detail"]
 
@@ -125,5 +132,43 @@ def test_in_mapping_uses_catalog_only_with_matching_programme_and_spo():
     assert matched.json()["rows"] == [{
         "code": "1002", "sharedCode": "1001", "sourceProgram": "IN", "sourceSpo": "2019",
         "targetProgram": "IN", "targetSpo": "2025", "source": "Exam List",
+        "sourceTitle": "Old title", "targetTitle": "New title",
     }]
     assert "IN SPO 2025: Unmatched" in matched.json()["review"][0]
+
+
+def test_study_plan_preview_returns_manual_review_metadata(monkeypatch):
+    def pdf_rows(path, filename):
+        return {
+            "program_code": "BIS", "spo_version": "2025", "kind": "compulsory",
+            "source_file": filename, "source_term": "WS 2026/27",
+        }, [
+            study_plan_pdf.SourceRow(
+                1, 2, "Digital Business Models", "8102020", "Examiner A", "Examiner B",
+                "Portfolioprüfung: • Schriftliche Prüfung, 60 Minuten, 70 % • Mündliche Prüfung, 20 Minuten",
+                "", "",
+            ),
+            study_plan_pdf.SourceRow(
+                1, 2, "Business Analysis", "8102010", "", "",
+                "Portfolioprüfung: • Studienarbeit • Präsentation, 30 Minuten", "", "",
+            ),
+            study_plan_pdf.SourceRow(2, 2, "Elective catalogue note", "", "", "", "See the module handbook", "", ""),
+        ]
+    monkeypatch.setattr(study_plan_pdf, "_read_pdf", pdf_rows)
+    app.dependency_overrides[require_admin] = lambda: {"role": "admin"}
+    try:
+        with TestClient(app) as client:
+            response = preview(client, "exams", b"fixture", "BIS.pdf")
+    finally:
+        app.dependency_overrides.pop(require_admin)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["rows"] == []
+    written, other = result["reviewRows"]
+    assert written["code"] == "8102020"
+    assert (written["program"], written["spo"], written["semester"], written["requirement"]) == ("BIS", "2025", "2", "Mandatory")
+    assert (written["examiner"], written["secondExaminer"]) == ("Examiner A", "Examiner B")
+    assert (written["suggestedFormat"], written["suggestedDuration"]) == ("written", 60)
+    assert other["suggestedFormat"] is None
+    assert other["suggestedDuration"] is None
+    assert len(result["audit"]["review"]) == 3

@@ -36,7 +36,11 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
         }
         if (entry.kind !== "history") values.code = String(values.code).toUpperCase();
         if (entry.kind === "exams") values.program = String(values.program).toUpperCase();
-        if (entry.kind === "mappings") values.sharedCode = String(values.sharedCode).toUpperCase();
+        if (entry.kind === "mappings") {
+          values.sharedCode = String(values.sharedCode).toUpperCase();
+          if (values.code !== entry.row.code) delete values.sourceTitle;
+          if (values.sharedCode !== entry.row.sharedCode) delete values.targetTitle;
+        }
         const issue = save(entry, { kind: entry.kind, row: values } as EditableReference);
         if (issue) setError(issue); else onClose();
       }}>
