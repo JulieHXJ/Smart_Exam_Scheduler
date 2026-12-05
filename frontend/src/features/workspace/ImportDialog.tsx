@@ -11,9 +11,10 @@ import { api, ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
 import { ImportAuditDetails } from "./ImportAuditDetails";
-import type { Cycle, ImportAudit, ImportBatch, ImportKind } from "./model";
-import { activeMappings, registrationIssues } from "./scheduling";
-import { useWorkspace } from "./store";
+import { StudyPlanReview } from "./StudyPlanReview";
+import type { Cycle, ExamDefinition, ImportAudit, ImportBatch, ImportKind } from "./model";
+import { activeMappings, registrationIssues, sharedCode } from "./scheduling";
+import { referenceKey, useWorkspace } from "./store";
 
 export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: ImportKind; cycle?: Cycle; onClose: () => void }) {
   const [kind, setKind] = useState(initialKind);
@@ -26,13 +27,16 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const heading = sheet?.rows[Number(headerRow) - 1] ?? [];
   const [batch, setBatch] = useState<ImportBatch>();
   const [audit, setAudit] = useState<ImportAudit>();
+  const [approvals, setApprovals] = useState<Record<string, ExamDefinition>>({});
   const automatic = kind === "mappings" || kind === "registrations";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const importData = useWorkspace((state) => state.importData);
   const reference = useWorkspace((state) => state.reference);
   const issues = batch?.kind === "registrations" ? registrationIssues(reference, batch.rows.map((row) => row.code)) : [];
-  const headers = batch ? Object.keys(batch.rows[0] ?? {}) : [];
+  const approved = Object.values(approvals);
+  const rows = batch?.kind === "exams" ? [...batch.rows, ...approved] : batch?.rows ?? [];
+  const headers = Object.keys(rows[0] ?? {});
   const choices = (Object.keys(IMPORT_LABELS) as ImportKind[]).filter((item) =>
     cycle ? item === "registrations" : item !== "registrations",
   );
@@ -43,6 +47,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     setColumns(suggestColumns(nextSheets[nextSheet]?.rows[Number(nextRow) - 1] ?? [], nextKind));
     setBatch(undefined);
     setAudit(undefined);
+    setApprovals({});
     setError("");
   }
 
@@ -52,6 +57,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     setError("");
     setBatch(undefined);
     setAudit(undefined);
+    setApprovals({});
     try {
       const nativeReferenceFile = (kind === "exams" && /\.pdf$/i.test(file.name))
         || ((kind === "rooms" || kind === "history") && /\.xls[xm]$/i.test(file.name));
@@ -99,7 +105,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
       data.set("file", file);
       if (cycle) {
         data.set("cycle_term", `${cycle.term} ${cycle.year}`);
-        data.set("aliases", JSON.stringify(Object.fromEntries(activeMappings(reference).map(({ code, sharedCode }) => [code, sharedCode]))));
+        data.set("aliases", JSON.stringify(Object.fromEntries(activeMappings(reference).map(({ code }) => [code, sharedCode(code, reference)]))));
       }
       if (kind === "mappings") {
         data.set("catalog", JSON.stringify(reference.exams.map(({ code, program, spo, title }) => ({ code, program, spo, title }))));
@@ -183,7 +189,24 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         {error && <Notice error>{error}</Notice>}
         {batch && <>
           {audit && <ImportAuditDetails audit={audit} />}
-          <p className="text-sm font-medium">{batch.rows.length} rows ready to import{issues.length ? ` · ${issues.length} unmatched codes` : ""}</p>
+          {batch.kind === "exams" && !!batch.reviewRows?.length && <details open className="grid gap-2 rounded-md border p-3">
+            <summary className="cursor-pointer font-medium">Review Study Plan exams ({batch.reviewRows.length})</summary>
+            <p className="my-2 text-sm text-muted-foreground">
+              Approve only written or digital components that need scheduling. Leave other rows unselected.
+            </p>
+            <div className="grid max-h-96 gap-2 overflow-y-auto">
+              {batch.reviewRows.map((row) => <StudyPlanReview key={row.id} row={row} approved={approvals[row.id]}
+                onApprove={(exam) => {
+                  const key = referenceKey("exams", exam);
+                  if ([...batch.rows, ...approved].some((entry) => referenceKey("exams", entry) === key)) {
+                    return "An exam with this number, programme and SPO is already selected.";
+                  }
+                  setApprovals((current) => ({ ...current, [row.id]: exam }));
+                }}
+                onRemove={() => setApprovals((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)))} />)}
+            </div>
+          </details>}
+          <p className="text-sm font-medium">{rows.length} rows ready to import{issues.length ? ` · ${issues.length} unmatched codes` : ""}</p>
           {issues.length > 0 && <Notice>Unmatched codes: {issues.slice(0, 10).join(", ")}{issues.length > 10 ? "…" : ""}. They are stored but excluded from proposal generation until matched.</Notice>}
           <div className="overflow-hidden rounded-md border">
             <Table>
@@ -191,19 +214,25 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
                 {headers.map((heading) => <TableHead key={heading}>{heading === "sharedCode" ? "Shared exam number" :
                   heading === "code" ? batch.kind === "mappings" ? "Original exam number" : "Exam number" :
                     heading === "students" ? "Students" : heading}</TableHead>)}</TableRow></TableHeader>
-              <TableBody>{batch.rows.slice(0, 8).map((row, index) => <TableRow key={index}>
+              <TableBody>{rows.slice(0, 8).map((row, index) => <TableRow key={index}>
                 {batch.kind === "registrations" && <TableCell>{cycle?.registrations?.[batch.rows[index].code] ?? "—"}</TableCell>}
                 {headers.map((heading) => <TableCell key={heading}>{String(row[heading as keyof typeof row] ?? "—")}</TableCell>)}
               </TableRow>)}</TableBody>
             </Table>
           </div>
-          {batch.rows.length > 8 && <p className="text-xs text-muted-foreground">Showing the first 8 rows.{audit?.ready?.length ? " Open Ready to import to see all rows." : ""}</p>}
+          {rows.length > 8 && <p className="text-xs text-muted-foreground">Showing the first 8 selected rows.</p>}
         </>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
-        {batch ? <Button disabled={!batch.rows.length} onClick={() => {
-          if (file) importData(batch, file.name, cycle?.id, audit);
+        {batch ? <Button disabled={!rows.length} onClick={() => {
+          if (!file) return;
+          const selected = batch.kind === "exams" ? { kind: "exams" as const, rows: [...batch.rows, ...approved] } : batch;
+          const report = audit && approved.length ? {
+            ...audit, manuallyApproved: approved.map((exam) =>
+              `${exam.program} SPO ${exam.spo}, p. ${exam.page} · ${exam.code} · ${exam.title} · ${exam.format}, ${exam.duration} min`),
+          } : audit;
+          importData(selected, file.name, cycle?.id, report);
           onClose();
         }}>Apply import</Button> : !automatic && sheet ? <Button onClick={preview}>Preview import</Button>
           : <Button disabled={!file || busy} onClick={() => void readFile()}>

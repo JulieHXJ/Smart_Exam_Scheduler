@@ -8,7 +8,7 @@ from pydantic import BaseModel, TypeAdapter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.auth.core import require_admin
-from app.imports.study_plan_pdf import preview_study_plan
+from app.imports.study_plan_pdf import normalized, preview_study_plan, review_component
 from app.imports.spreadsheets import preview_workbook, workbook_buffer
 
 router = APIRouter(prefix="/imports", dependencies=[Depends(require_admin)])
@@ -41,7 +41,7 @@ def preview(
             if extension != ".pdf":
                 raise ValueError("Choose a Study Plan PDF.")
             documents = preview_study_plan(workbook_buffer(file.file), filename)
-            rows, notes, review = [], [], []
+            rows, notes, review, review_rows = [], [], [], []
             audit = {"ready": [], "review": review, "excluded": [], "prerequisites": []}
             for document in documents:
                 program, spo = document["program_code"], document["spo_version"]
@@ -64,6 +64,25 @@ def preview(
                             f"{prefix}, p. {item['page']} · {code} · {' '.join(item['title'].split())} · "
                             f"{detail}" + (f" · {description}" if description else "")
                         )
+                for item in document["review"]:
+                    code = item["exam_number"]
+                    suggested_format, suggested_duration = review_component(item["description"])
+                    if item["reason"].startswith("BZV") or "prerequisite" in item["reason"] or "BZV" in item["reason"]:
+                        continue
+                    if not (code.isascii() and code.isdecimal()) and suggested_format is None:
+                        continue
+                    review_rows.append({
+                        "id": f"review-{len(review_rows) + 1}",
+                        "code": code if code.isascii() and code.isdecimal() else "",
+                        "sourceCode": code or item.get("source_numbers", ""),
+                        "title": normalized(item["title"]), "program": program, "spo": spo,
+                        "semester": str(item["semester"] or ""),
+                        "requirement": "Mandatory" if document["is_mandatory"] else "Elective",
+                        "examiner": normalized(item["first_examiner"]),
+                        "secondExaminer": normalized(item["second_examiner"]),
+                        "page": item["page"], "reason": item["reason"], "description": item["description"],
+                        "note": item["note"], "suggestedFormat": suggested_format, "suggestedDuration": suggested_duration,
+                    })
                 for exam in document["exams"]:
                     rows.append({
                         "code": exam["exam_number"], "title": exam["title"], "program": program, "spo": spo,
@@ -72,7 +91,7 @@ def preview(
                         "format": exam["exam_type"], "duration": exam["duration_minutes"],
                         "examiner": exam["first_examiner"], "secondExaminer": exam["second_examiner"], "page": exam["page"],
                     })
-            return {"kind": "exams", "rows": rows, "notes": notes, "review": review, "audit": audit}
+            return {"kind": "exams", "rows": rows, "reviewRows": review_rows, "notes": notes, "review": review, "audit": audit}
         mappings = json.loads(aliases)
         if not isinstance(mappings, dict) or any(not isinstance(value, str) for value in mappings.values()):
             raise ValueError("Invalid exam mappings.")

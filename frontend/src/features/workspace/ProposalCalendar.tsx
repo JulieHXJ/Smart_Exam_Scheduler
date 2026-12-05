@@ -4,11 +4,12 @@ import { ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Notice } from "./fields";
-import type { ExamEvent, Proposal, Sitting } from "./model";
+import { sittingRoomLabel, sittingRuleLabels, sittingKey, type ExamEvent, type Proposal, type Sitting } from "./model";
 import { examDates, sittingProblems } from "./scheduling";
 
-export function ProposalCalendar({ proposal, onInspect }: {
+export function ProposalCalendar({ proposal, onInspect, changed }: {
   proposal: Proposal;
+  changed?: Set<string>;
   onInspect: (exam: ExamEvent, sitting: number) => void;
 }) {
   const [weekIndex, setWeekIndex] = useState(0);
@@ -46,9 +47,15 @@ export function ProposalCalendar({ proposal, onInspect }: {
           ...visibleDays.map((date) => {
             const entries = proposal.sittings.filter((item) => item.date === date && item.slotId === slot.id);
             const closed = proposal.constraints.blocks.some((block) => block.date === date && block.kind === "date" && (!block.slotId || block.slotId === slot.id));
+            const reservations = proposal.constraints.blocks.filter((block) =>
+              block.date === date && block.kind === "room" && (!block.slotId || block.slotId === slot.id),
+            );
             return <div key={`${slot.id}-${date}`} className={cn("grid min-h-24 content-start gap-1.5 border-l p-1.5", closed && "bg-muted/60")}>
               {closed && <p className="px-1 py-1 text-xs text-muted-foreground">Unavailable</p>}
-              {entries.map((sitting) => <CalendarExam key={`${sitting.code}-${sitting.number}`} proposal={proposal} sitting={sitting} onInspect={onInspect} />)}
+              {reservations.map((block) => <p key={block.id} className="px-1 text-xs text-muted-foreground">
+                {block.target} reserved{block.reason ? ` · ${block.reason}` : ""}
+              </p>)}
+              {entries.map((sitting) => <CalendarExam key={`${sitting.code}-${sitting.number}`} proposal={proposal} sitting={sitting} onInspect={onInspect} changed={changed?.has(sittingKey(sitting))} />)}
             </div>;
           }),
         ])}
@@ -57,21 +64,24 @@ export function ProposalCalendar({ proposal, onInspect }: {
   </section>;
 }
 
-function CalendarExam({ proposal, sitting, onInspect }: {
-  proposal: Proposal; sitting: Sitting; onInspect: (event: ExamEvent, number: number) => void;
+function CalendarExam({ proposal, sitting, onInspect, changed }: {
+  proposal: Proposal; sitting: Sitting; changed?: boolean; onInspect: (event: ExamEvent, number: number) => void;
 }) {
   const event = proposal.events.find((item) => item.code === sitting.code);
   if (!event) return null;
   const hasIssue = sittingProblems(proposal, sitting).length > 0;
-  const room = proposal.rooms.find((item) => item.code === sitting.room);
+  const labels = sittingRuleLabels(event.sittingRules?.[sitting.number]);
   return <button type="button" onClick={() => onInspect(event, sitting.number)}
     className={cn("grid gap-1 rounded-md border border-primary/20 bg-primary/5 p-2 text-left text-xs hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring",
+      changed && "ring-2 ring-blue-500",
       hasIssue && "border-destructive/40 bg-destructive/5 hover:bg-destructive/10",
     )}>
     <span className="flex items-start gap-1 font-semibold">
       {hasIssue && <TriangleAlert className="size-3 shrink-0 text-destructive" />}
       {event.title}{event.sittings > 1 ? ` · ${sitting.number}/${event.sittings}` : ""}
     </span>
-    <span className="text-muted-foreground">{room?.name ?? sitting.room} · {event.duration} min</span>
+    <span className="text-muted-foreground">{sittingRoomLabel(proposal, sitting)} · {event.duration} min</span>
+    {labels.map((label) => <span key={String(label)} className="font-medium">{label}</span>)}
+    {changed && <span className="font-semibold">Changed</span>}
   </button>;
 }

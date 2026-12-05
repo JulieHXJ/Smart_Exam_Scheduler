@@ -58,16 +58,18 @@ export function ReferenceDataPage() {
     headers = ["Original exam", "Original programme / SPO", "Shared exam", "Shared programme / SPO", "Exam List match"];
     records = reference.mappings.map((mapping) => {
       const { source, target } = mappingEndpoints(mapping, reference);
+      const sourceTitle = source?.title || mapping.sourceTitle;
+      const targetTitle = target?.title || mapping.targetTitle;
       return {
         id: mapping.code,
         edit: { kind: "mappings", row: mapping },
         name: mapping.code,
         cells: [
-          source ? `${mapping.code} · ${source.title}` : mapping.code,
+          sourceTitle ? `${mapping.code} · ${sourceTitle}` : mapping.code,
           [mapping.sourceProgram ?? source?.program, mapping.sourceSpo ?? source?.spo].filter(Boolean).join(" / ") || "—",
-          target ? `${mapping.sharedCode} · ${target.title}` : mapping.sharedCode,
+          targetTitle ? `${mapping.sharedCode} · ${targetTitle}` : mapping.sharedCode,
           [mapping.targetProgram ?? target?.program, mapping.targetSpo ?? target?.spo].filter(Boolean).join(" / ") || "—",
-          source && target ? "Both found" : !source && !target ? "Both missing" : !source ? "Original missing" : "Shared missing",
+          source && target ? "Both found" : !source && !target ? "Both missing from Exam List" : !source ? "Original missing from Exam List" : "Shared missing from Exam List",
         ],
       };
     });

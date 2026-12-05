@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CalendarCheck, ListChecks, Plus, SlidersHorizontal, Upload, WandSparkles } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { AddExamDialog } from "@/features/workspace/AddExamDialog";
 import { ConstraintsDialog } from "@/features/workspace/CycleDialogs";
@@ -8,8 +9,8 @@ import { ExamDetails } from "@/features/workspace/ExamDetails";
 import { ImportDialog } from "@/features/workspace/ImportDialog";
 import { ProposalCalendar } from "@/features/workspace/ProposalCalendar";
 import { Field, Notice, Select } from "@/features/workspace/fields";
-import { termLabel, type Cycle, type ExamEvent } from "@/features/workspace/model";
-import { getPendingEvents, registrationIssues, sittingProblems } from "@/features/workspace/scheduling";
+import { sittingRuleLabels, termLabel, type Cycle, type ExamEvent, type Proposal } from "@/features/workspace/model";
+import { generateProposal, getPendingEvents, proposalAdvisories, proposalChanges, registrationIssues, sittingProblems } from "@/features/workspace/scheduling";
 import { useWorkspace } from "@/features/workspace/store";
 
 export function PlanningPage() {
@@ -32,7 +33,9 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
   const [dialog, setDialog] = useState<"registration" | "constraints" | "add" | null>(null);
   const [detail, setDetail] = useState<{ code: string; number: number }>();
   const [message, setMessage] = useState("");
-  const generate = useWorkspace((state) => state.generate);
+  const [preview, setPreview] = useState<{ base: Proposal; next: Proposal }>();
+  const [highlight, setHighlight] = useState<{ id: string; keys: Set<string> }>();
+  const accept = useWorkspace((state) => state.acceptProposal);
   const undoRegistration = useWorkspace((state) => state.undoRegistrationImport);
   const save = useWorkspace((state) => state.saveProposal);
   const confirm = useWorkspace((state) => state.confirm);
@@ -42,12 +45,24 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
   const stale = proposal && (proposal.revision !== cycle.revision || proposal.referenceRevision !== referenceRevision);
   const unscheduled = proposal ? getPendingEvents(proposal) : [];
   const conflicting = proposal?.sittings.filter((sitting) => sittingProblems(proposal, sitting).length) ?? [];
+  const advisories = proposal ? proposalAdvisories(proposal) : null;
   const unverified = proposal?.events.filter((event) => !event.excluded && (event.students === null || !event.examiner)) ?? [];
   const unmatched = cycle.registrations ? registrationIssues(reference, Object.keys(cycle.registrations)) : [];
   const selectedEvent = proposal?.events.find((event) => event.code === detail?.code);
   const inspect = (event: ExamEvent, number: number) => setDetail({ code: event.code, number });
   const edit = !!proposal && !proposal.confirmedAt;
   const term = termLabel(cycle.term, cycle.year);
+  const changes = preview ? proposalChanges(preview.base, preview.next) : [];
+  function apply(next: Proposal, base?: Proposal) {
+    if (!accept(cycle.id, next, base)) {
+      setMessage("Planning inputs or the selected proposal changed. Generate a new preview.");
+      setPreview(undefined);
+      return;
+    }
+    setHighlight({ id: next.id, keys: new Set(base ? proposalChanges(base, next).map(({ key }) => key) : []) });
+    setParams({ proposal: next.id });
+    setPreview(undefined);
+  }
 
   return <div className="grid min-w-0 gap-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
@@ -60,9 +75,10 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         <Button variant="outline" onClick={() => setDialog("constraints")}><SlidersHorizontal /> Edit Constraints</Button>
         <Button onClick={() => {
           setMessage("");
-          const id = generate(cycle.id, proposal);
-          if (id) setParams({ proposal: id });
-          else setMessage("Add eligible exam definitions and rooms, and check the examination dates and slots.");
+          const next = generateProposal(cycle, reference, referenceRevision, proposal);
+          if (!next) setMessage("Add eligible exam definitions and rooms, and check the examination dates and slots.");
+          else if (proposal) setPreview({ base: proposal, next });
+          else apply(next);
         }}><WandSparkles /> Generate Schedule</Button>
       </div>
     </header>
@@ -102,8 +118,16 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         {unverified.length > 0 && <span><strong className="text-foreground">{unverified.length}</strong> exams with attendance or examiner to verify</span>}
         {!cycle.registrations && <span>No registration file imported</span>}
       </div>
+      {advisories && <details className="rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer">Validation report · {conflicting.length} conflicted sittings · {advisories.warnings.length} warnings</summary>
+        <ul className="mt-2 grid gap-1">
+          {advisories.warnings.map((item) => <li key={item}>WARNING · {item}</li>)}
+          {advisories.information.map((item) => <li key={item}>INFO · {item}</li>)}
+        </ul>
+      </details>}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
-        <ProposalCalendar key={proposal.id} proposal={proposal} onInspect={inspect} />
+        <ProposalCalendar key={proposal.id} proposal={proposal} onInspect={inspect}
+          changed={highlight?.id === proposal.id ? highlight.keys : undefined} />
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-4">
           <div className="flex items-center gap-2"><ListChecks className="size-4 text-primary" /><h2 className="font-semibold">Unscheduled Exams</h2></div>
           {edit && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setDialog("add")}><Plus /> Add exam</Button>}
@@ -115,6 +139,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
             return <button key={event.code} type="button" className="grid gap-1 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => inspect(event, missing)}>
               <span className="font-medium">{event.title}</span>
               <span className="text-xs text-muted-foreground">{event.code} · {event.duration ? `Sitting ${missing} needs a valid placement` : "Duration missing"}</span>
+              {sittingRuleLabels(event.sittingRules?.[missing]).map((label) => <span key={String(label)} className="text-xs">{label}</span>)}
             </button>;
           })}
           {conflicting.length > 0 && <section className="grid gap-2 border-t pt-3" aria-label="Sitting conflicts">
@@ -143,6 +168,24 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
       <p className="mt-1 text-sm text-muted-foreground">Add the reference exams and rooms, then generate a schedule for this cycle.</p>
       <Button asChild variant="outline" className="mt-3"><Link to="/reference-data">Open Reference Data</Link></Button>
     </div>}
+    {preview && <Dialog open onOpenChange={() => setPreview(undefined)}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader><DialogTitle>Review schedule changes</DialogTitle>
+          <DialogDescription>Review the proposed placements before creating a new draft.</DialogDescription>
+        </DialogHeader>
+        {changes.length ? <ul className="grid gap-3 text-sm">
+          {changes.map(({ key, title, from, to }) => <li key={key} className="grid gap-1 border-b pb-2">
+            <strong>{title}</strong><span>Before · {from}</span><span>After · {to}</span>
+          </li>)}
+        </ul> : <p className="text-sm">No sitting placements changed.</p>}
+        {getPendingEvents(preview.next).length > 0 && <Notice>Some exams still need a placement.</Notice>}
+        {preview.next.sittings.some((item) => sittingProblems(preview.next, item).length) && <Notice error>Some assignments still have conflicts. Review them before confirming the schedule.</Notice>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setPreview(undefined)}>Cancel</Button>
+          <Button onClick={() => apply(preview.next, preview.base)}>Apply to new draft</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>}
     {dialog === "registration" && <ImportDialog initialKind="registrations" cycle={cycle} onClose={() => setDialog(null)} />}
     {dialog === "constraints" && <ConstraintsDialog cycle={cycle} onClose={() => setDialog(null)} />}
     {dialog === "add" && edit && <AddExamDialog proposal={proposal} onClose={() => setDialog(null)} onAdd={(event) => {
@@ -152,7 +195,10 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
     }} />}
     {detail && selectedEvent && proposal && <ExamDetails key={`${detail.code}-${detail.number}`} event={selectedEvent}
       sittingNumber={detail.number} proposal={proposal} onClose={() => setDetail(undefined)} onSave={edit ? (updated) => {
-        save(cycle.id, updated); setDetail(undefined);
+        save(cycle.id, updated);
+        const changed = proposalChanges(proposal, updated).map(({ key }) => key);
+        setHighlight({ id: proposal.id, keys: new Set([...(highlight?.id === proposal.id ? highlight.keys : []), ...changed]) });
+        setDetail(undefined);
       } : undefined} />}
   </div>;
 }

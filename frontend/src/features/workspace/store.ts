@@ -8,7 +8,7 @@ import { generateProposal, getPendingEvents, sittingProblems } from "./schedulin
 const sampleData: ReferenceData = {
   exams: exams.map((exam) => ({
     code: `DEMO-${exam.id.slice(2)}`, title: exam.title, program: exam.program,
-    spo: exam.spo, semester: String(exam.semester), requirement: "",
+    spo: exam.spo, semester: String(exam.semester), requirement: exam.flags.includes("repeater") ? "Compulsory repeater" : "Mandatory",
     format: exam.flags.includes("digital") ? "digital" : "written",
     duration: exam.durationMinutes, examiner: exam.examiner, estimate: exam.estimatedStudents,
   })),
@@ -44,7 +44,7 @@ type WorkspaceStore = {
   undoRegistrationImport: (cycleId: string) => void;
   editReference: (previous: EditableReference, updated: EditableReference) => string | undefined;
   updateConstraints: (cycleId: string, constraints: Constraints) => void;
-  generate: (cycleId: string, previous?: Proposal) => string | undefined;
+  acceptProposal: (cycleId: string, proposal: Proposal, base?: Proposal) => boolean;
   saveProposal: (cycleId: string, proposal: Proposal) => void;
   confirm: (cycleId: string, id: string) => boolean;
 };
@@ -73,7 +73,8 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
         if (cycleId) {
           updateCycle(cycleId, (cycle) => ({
             ...cycle, revision: cycle.revision + 1,
-            registrationImport: { file, previous: cycle.registrations },
+            registrationImport: { file, previous: cycle.registrations, previousConflicts: cycle.registrationConflicts },
+            registrationConflicts: batch.conflictPairs,
             registrations: Object.fromEntries(batch.rows.map(({ code, students }) => [code, students])),
           }));
         }
@@ -113,7 +114,8 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
       });
     },
     undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
-      ...cycle, registrations: cycle.registrationImport.previous, registrationImport: undefined,
+      ...cycle, registrations: cycle.registrationImport.previous, registrationConflicts: cycle.registrationImport.previousConflicts,
+      registrationImport: undefined,
       revision: cycle.revision + 1,
     } : cycle),
     editReference: (previous, updated) => {
@@ -144,14 +146,13 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
     updateConstraints: (id, constraints) => updateCycle(id, (cycle) => ({
       ...cycle, constraints, revision: cycle.revision + 1,
     })),
-    generate: (id, previous) => {
-      const { cycles, reference, referenceRevision } = get();
+    acceptProposal: (id, proposal, base) => {
+      const { cycles, referenceRevision } = get();
       const cycle = cycles.find((item) => item.id === id);
-      if (!cycle) return;
-      const proposal = generateProposal(cycle, reference, referenceRevision, previous);
-      if (!proposal) return;
+      if (!cycle || proposal.revision !== cycle.revision || proposal.referenceRevision !== referenceRevision ||
+        proposal.version !== cycle.proposals.length + 1 || (base && !cycle.proposals.includes(base))) return false;
       updateCycle(id, (current) => ({ ...current, proposals: [...current.proposals, proposal] }));
-      return proposal.id;
+      return true;
     },
     saveProposal: (cycleId, proposal) => updateCycle(cycleId, (cycle) => ({
       ...cycle,

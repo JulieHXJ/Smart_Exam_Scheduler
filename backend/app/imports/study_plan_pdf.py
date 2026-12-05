@@ -45,6 +45,25 @@ FIXED_EXAM = re.compile(
     r"(?: \((?:written examination|klausur)\))?[, ]+([1-9][0-9]*) (?:minutes?|minuten)\b",
     re.I,
 )
+WRITTEN_COMPONENT = re.compile(
+    r"(?<![\w-])(schriftliche prüfung|written examination|elektronische prüfung|electronic examination|digital examination|klausur)"
+    r"(?:\s*\((?:written examination|klausur)\))?[,\s]+([1-9][0-9]*)\s*(?:minutes?|minuten|min\.?)\b",
+    re.I,
+)
+
+
+def review_component(description: str) -> tuple[str | None, int | None]:
+    description = normalized(description)
+    components = {
+        ("digital" if match[1].casefold() in {"elektronische prüfung", "electronic examination", "digital examination"}
+         or re.match(r"[^•]*?(?:durchgeführt als elektronische prüfung|carried out as electronic examination)",
+                     description[match.end():], re.I) else "written", int(match[2]))
+        for match in WRITTEN_COMPONENT.finditer(description)
+        if int(match[2]) <= 1440
+    }
+    return components.pop() if len(components) == 1 else (None, None)
+
+
 OUT_OF_SCOPE = {
     "internship": "internship report",
     "praktische tätigkeit": "internship report",
@@ -322,6 +341,7 @@ def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
             payload["review"].append({**asdict(row), "reason": "BZV could not be linked to an importable final exam"})
     if not strict:
         payload["source_row_count"] = len(rows)
+        payload["is_mandatory"] = mandatory
         payload["prerequisite_rows"] = [
             {**asdict(row), "reason": "BZV linked as a prerequisite"}
             for row in practice_rows if row in used_practices
