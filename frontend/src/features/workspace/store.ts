@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDemo } from "@/lib/demo";
 import { exams, rooms } from "@/features/planning/mock-data";
-import type { Constraints, Cycle, ImportAudit, ImportBatch, ImportRecord, EditableReference, Proposal, ReferenceData, Term } from "./model";
+import { nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceData, type Term } from "./model";
 import { generateProposal, getPendingEvents, sittingProblems } from "./scheduling";
 
 const sampleData: ReferenceData = {
@@ -37,6 +37,7 @@ type WorkspaceStore = {
   referenceRevision: number;
   imports: ImportRecord[];
   cycles: Cycle[];
+  deleteCycle: (id: string) => void;
   createCycle: (term: Term, year: number, constraints: Constraints) => string;
   importData: (batch: ImportBatch, filename: string, cycleId?: string, audit?: ImportAudit) => void;
   referenceImportUndo?: { id: string; reference: ReferenceData };
@@ -47,6 +48,7 @@ type WorkspaceStore = {
   acceptProposal: (cycleId: string, proposal: Proposal, base?: Proposal) => boolean;
   saveProposal: (cycleId: string, proposal: Proposal) => void;
   confirm: (cycleId: string, id: string) => boolean;
+  deleteConfirmedProposal: (cycleId: string, id: string) => void;
 };
 
 export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
@@ -58,6 +60,7 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
     referenceRevision: 0,
     imports: [],
     cycles: [],
+    deleteCycle: (id) => set((state) => ({ cycles: state.cycles.filter((cycle) => cycle.id !== id) })),
     createCycle: (term, year, constraints) => {
       const state = get();
       const existing = state.cycles.find((cycle) => cycle.term === term && cycle.year === year);
@@ -73,8 +76,12 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
         if (cycleId) {
           updateCycle(cycleId, (cycle) => ({
             ...cycle, revision: cycle.revision + 1,
-            registrationImport: { file, previous: cycle.registrations, previousConflicts: cycle.registrationConflicts },
+            registrationImport: {
+              file, previous: cycle.registrations, previousConflicts: cycle.registrationConflicts,
+              previousSource: cycle.registrationSource,
+            },
             registrationConflicts: batch.conflictPairs,
+            registrationSource: { historical: Boolean(batch.historical), term: batch.sourceTerm ?? undefined },
             registrations: Object.fromEntries(batch.rows.map(({ code, students }) => [code, students])),
           }));
         }
@@ -115,6 +122,7 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
     },
     undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
       ...cycle, registrations: cycle.registrationImport.previous, registrationConflicts: cycle.registrationImport.previousConflicts,
+      registrationSource: cycle.registrationImport.previousSource,
       registrationImport: undefined,
       revision: cycle.revision + 1,
     } : cycle),
@@ -150,7 +158,7 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
       const { cycles, referenceRevision } = get();
       const cycle = cycles.find((item) => item.id === id);
       if (!cycle || proposal.revision !== cycle.revision || proposal.referenceRevision !== referenceRevision ||
-        proposal.version !== cycle.proposals.length + 1 || (base && !cycle.proposals.includes(base))) return false;
+        proposal.version !== nextProposalVersion(cycle) || (base && !cycle.proposals.includes(base))) return false;
       updateCycle(id, (current) => ({ ...current, proposals: [...current.proposals, proposal] }));
       return true;
     },
@@ -158,6 +166,14 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
       ...cycle,
       proposals: cycle.proposals.map((item) => item.id === proposal.id && !item.confirmedAt ? proposal : item),
     })),
+    deleteConfirmedProposal: (cycleId, id) => updateCycle(cycleId, (cycle) => {
+      if (!cycle.proposals.some((proposal) => proposal.id === id && proposal.confirmedAt)) return cycle;
+      return {
+        ...cycle,
+        nextProposalVersion: nextProposalVersion(cycle),
+        proposals: cycle.proposals.filter((proposal) => proposal.id !== id),
+      };
+    }),
     confirm: (cycleId, id) => {
       const state = get();
       const cycle = state.cycles.find((item) => item.id === cycleId);

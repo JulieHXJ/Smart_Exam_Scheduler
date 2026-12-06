@@ -29,6 +29,7 @@ def preview(
     kind: Literal["exams", "rooms", "mappings", "registrations", "history"],
     file: UploadFile = File(...),
     cycle_term: str = Form(""),
+    allow_historical: bool = Form(False),
     aliases: str = Form("{}"),
     catalog: str = Form("[]"),
 ):
@@ -96,6 +97,9 @@ def preview(
         if not isinstance(mappings, dict) or any(not isinstance(value, str) for value in mappings.values()):
             raise ValueError("Invalid exam mappings.")
         exams = mapping_catalog.validate_json(catalog) if kind == "mappings" else ()
-        return preview_workbook(kind, workbook_buffer(file.file), filename, cycle_term, mappings, exams)
+        return preview_workbook(
+            kind, workbook_buffer(file.file), filename, cycle_term, mappings, exams,
+            allow_historical=allow_historical,
+        )
     except (ValueError, IndexError, ParseError, InvalidFileException) as error:
         raise HTTPException(422, str(error) or "The workbook could not be read.") from error

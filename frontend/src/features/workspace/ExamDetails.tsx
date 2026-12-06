@@ -7,12 +7,13 @@ import { Field, Notice, Select } from "./fields";
 import { sittingRuleLabels, sittingRooms, type ExamEvent, type Proposal, type SittingRule } from "./model";
 import { examDates, sittingProblems, suggestPlacements } from "./scheduling";
 
-export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose }: {
+export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, rebalance = false }: {
   event: ExamEvent;
   sittingNumber: number;
   proposal: Proposal;
   onSave?: (proposal: Proposal) => void;
   onClose: () => void;
+  rebalance?: boolean;
 }) {
   const placement = proposal.sittings.find((item) => item.code === event.code && item.number === sittingNumber);
   const [examiner, setExaminer] = useState(event.examiner);
@@ -29,7 +30,7 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose }:
   const [slotId, setSlotId] = useState(rule?.time?.kind === "slot" ? rule.time.slotId : placement?.slotId ?? "");
   const [room, setRoom] = useState(rule?.room ?? placement?.room ?? "");
   const [secondRoom, setSecondRoom] = useState(placement?.secondRoom ?? "");
-  const [showSuggestions, setShowSuggestions] = useState(() => Boolean(placement && sittingProblems(proposal, placement).length));
+  const [showSuggestions, setShowSuggestions] = useState(() => rebalance || Boolean(placement && sittingProblems(proposal, placement).length));
   const slot = proposal.constraints.slots.find((item) => item.id === slotId);
   const [timeEdited, setTimeEdited] = useState(false);
   const time: SittingRule["time"] = timeMode === "date" && date ? { kind: "date", date }
@@ -65,7 +66,7 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose }:
   const problems = target ? sittingProblems(updated, target) : [];
   const dates = examDates(proposal.constraints);
   const editable = Boolean(onSave);
-  const suggestions = showSuggestions ? suggestPlacements(updated, updatedEvent, sittingNumber, date, slotId, room) : [];
+  const suggestions = showSuggestions ? suggestPlacements(updated, updatedEvent, sittingNumber, date, slotId, room, rebalance && problems.length === 0) : [];
 
   return <Sheet open onOpenChange={onClose}>
     <SheetContent className="overflow-y-auto sm:max-w-md">
@@ -128,9 +129,9 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose }:
           }}>Clear placement</Button>}
         </fieldset>
         {problems.length > 0 && <Notice error>{problems.join(" ")}</Notice>}
-        {editable && !manual && !excluded && (!target || problems.length > 0) && <>
-          <Button type="button" variant="outline" onClick={() => setShowSuggestions(true)}>Suggest placements</Button>
-          {showSuggestions && !suggestions.length && <Notice>No valid placement within the configured days, slots and locks.</Notice>}
+        {editable && !manual && !excluded && (!target || problems.length > 0 || rebalance) && <>
+          <Button type="button" variant="outline" onClick={() => setShowSuggestions(true)}>{rebalance ? "Suggest less crowded dates" : "Suggest placements"}</Button>
+          {showSuggestions && !suggestions.length && <Notice>{rebalance && !problems.length ? "No valid single-sitting move reduces the daily load. Check the locks and availability or regenerate to move grouped sittings." : "No valid placement within the configured days, slots and locks."}</Notice>}
           {suggestions.map((candidate) => {
             const option = proposal.constraints.slots.find((item) => item.id === candidate.slotId);
             return <Button key={candidate.date} type="button" variant="outline" className="h-auto whitespace-normal" onClick={() => {

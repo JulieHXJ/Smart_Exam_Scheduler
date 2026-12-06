@@ -4,7 +4,7 @@ import { Notice } from "./fields";
 export function ImportAuditDetails({ audit }: { audit: ImportAudit }) {
   const sections = [
     ["Ready to import", audit.ready],
-    ["Rows flagged for review at source", audit.review],
+    ["Rows requiring review in preview", audit.review],
     ["Manually approved for import", audit.manuallyApproved],
     ["Excluded from import", audit.excluded],
     ["Prerequisites (BZV)", audit.prerequisites],

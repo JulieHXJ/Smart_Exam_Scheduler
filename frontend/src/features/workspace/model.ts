@@ -31,11 +31,25 @@ export type Mapping = {
   sourceProgram?: string; sourceSpo?: string; targetProgram?: string; targetSpo?: string;
   sourceTitle?: string; targetTitle?: string;
 };
+export type MappingReviewEndpoint = {
+  program: string;
+  spo: string;
+  title: string;
+  code: string;
+  workbookCode: string;
+  candidates: string[];
+};
+export type MappingReviewRow = {
+  id: string;
+  source: MappingReviewEndpoint;
+  target: MappingReviewEndpoint;
+};
 export type HistoricalEntry = {
   term: string; code: string; date: string; start: string; room: string;
   title?: string; group?: string; sourceStatus?: string;
 };
 export type Registrations = Record<string, number>;
+export type RegistrationSource = { historical: boolean; term?: string };
 export type RegistrationConflicts = [string, string][];
 export type ReferenceData = {
   exams: ExamDefinition[];
@@ -44,6 +58,7 @@ export type ReferenceData = {
   history: HistoricalEntry[];
 };
 export type Constraints = {
+  dailyProgrammeTarget?: number;
   periods: Period[];
   weekdays: Weekday[];
   slots: TimeSlot[];
@@ -56,9 +71,16 @@ export type Cycle = {
   constraints: Constraints;
   registrations: Registrations | null;
   registrationConflicts?: RegistrationConflicts;
-  registrationImport?: { file: string; previous: Registrations | null; previousConflicts?: RegistrationConflicts };
+  registrationSource?: RegistrationSource;
+  registrationImport?: {
+    file: string;
+    previous: Registrations | null;
+    previousConflicts?: RegistrationConflicts;
+    previousSource?: RegistrationSource;
+  };
   revision: number;
   proposals: Proposal[];
+  nextProposalVersion?: number;
 };
 export type ExamCohort = { program: string; semester: string; compulsory: boolean; repeater: boolean };
 export type ExamEvent = {
@@ -71,7 +93,7 @@ export type ExamEvent = {
   secondExaminerEdited?: boolean;
   duration: number;
   students: number | null;
-  countSource: "Registered" | "Estimated" | "Pending" | "Manual";
+  countSource: "Registered" | "Historical" | "Estimated" | "Pending" | "Manual";
   digital: boolean;
   sittings: number;
   excluded: boolean;
@@ -120,15 +142,26 @@ export type Proposal = {
   rooms: Room[];
   events: ExamEvent[];
   registrationConflicts?: Record<string, string[]>;
+  registrationSource?: RegistrationSource;
   sittings: Sitting[];
 };
+export function nextProposalVersion(cycle: Cycle) {
+  return Math.max(cycle.nextProposalVersion ?? 1, ...cycle.proposals.map((proposal) => proposal.version + 1));
+}
+
 export type ImportKind = "exams" | "mappings" | "rooms" | "history" | "registrations";
 export type ImportBatch =
   | { kind: "exams"; rows: ExamDefinition[]; reviewRows?: StudyPlanReviewRow[] }
-  | { kind: "mappings"; rows: Mapping[] }
+  | { kind: "mappings"; rows: Mapping[]; reviewRows?: MappingReviewRow[] }
   | { kind: "rooms"; rows: Room[] }
   | { kind: "history"; rows: HistoricalEntry[] }
-  | { kind: "registrations"; rows: { code: string; students: number }[]; conflictPairs?: RegistrationConflicts };
+  | {
+    kind: "registrations";
+    rows: { code: string; students: number }[];
+    conflictPairs?: RegistrationConflicts;
+    sourceTerm?: string | null;
+    historical?: boolean;
+  };
 
 export type EditableReference = {
   [K in keyof ReferenceData]: { kind: K; row: ReferenceData[K][number] }
