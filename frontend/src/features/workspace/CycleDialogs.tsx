@@ -10,7 +10,7 @@ import { WEEKDAY_OPTIONS } from "@/features/planning/draft/types";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
 import { termLabel, type Constraints, type Cycle, type Period, type Term } from "./model";
-import { constraintsError, examDates, periodError } from "./scheduling";
+import { constraintsError, dailyProgrammeTarget, examDates, periodError } from "./scheduling";
 import { useWorkspace } from "./store";
 
 function PeriodFields({ periods, onChange }: { periods: Period[]; onChange: (periods: Period[]) => void }) {
@@ -149,6 +149,13 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
           </label>)}
         </fieldset>
         <SlotFields slots={config.slots} onChange={(slots) => setConfig({ ...config, slots })} />
+        <fieldset className="grid gap-1">
+          <Field label="Daily exam target per programme (S05)">
+            <Input className="max-w-28" type="number" min="1" step="1" value={dailyProgrammeTarget(config) || ""}
+              onChange={(e) => setConfig({ ...config, dailyProgrammeTarget: Number(e.target.value) })} />
+          </Field>
+          <p className="text-sm text-muted-foreground">Generation tries to stay at or below this target. Exceeding it raises a warning.</p>
+        </fieldset>
         <fieldset className="grid gap-3">
           <legend className="mb-2 text-sm font-semibold">Holidays, reservations and availability exceptions</legend>
           {config.blocks.map((block, index) => {

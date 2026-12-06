@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { getExaminationDates, slotMinutes, toMinutes } from "@/features/planning/draft/capacity";
 import { validateConfig } from "@/features/planning/draft/validation";
-import { sittingKey, sittingRoomLabel, sittingRooms, type Constraints, type Cycle, type ExamEvent, type Mapping, type Proposal, type ReferenceData, type Sitting } from "./model";
+import { nextProposalVersion, sittingKey, sittingRoomLabel, sittingRooms, type Constraints, type Cycle, type ExamEvent, type Mapping, type Proposal, type ReferenceData, type Sitting } from "./model";
 
 export function examDates(constraints: Constraints) {
   return [...new Set(constraints.periods.flatMap(({ start, end }) =>
@@ -22,9 +22,15 @@ export function periodError(periods: Constraints["periods"]) {
   return "";
 }
 
+export function dailyProgrammeTarget(constraints: Constraints) {
+  return constraints.dailyProgrammeTarget ?? 2;
+}
+
 export function constraintsError(constraints: Constraints) {
   const issue = periodError(constraints.periods);
   if (issue) return issue;
+  const target = dailyProgrammeTarget(constraints);
+  if (!Number.isSafeInteger(target) || target < 1) return "Enter a positive whole number for the daily programme target.";
   const period = constraints.periods.find(({ start, end }) =>
     getExaminationDates(start, end, constraints.weekdays).length > 0,
   ) ?? constraints.periods[0];
@@ -101,7 +107,8 @@ function prepareEvents(cycle: Cycle, reference: ReferenceData, referenceRevision
     const referenceEstimate = Math.max(...definitions.map((exam) => exam.estimate ?? -1));
     const referenceChanged = previous?.referenceRevision !== referenceRevision;
     const manualCount = prior?.countSource === "Manual";
-    const students = manualCount ? prior.students : registered ?? prior?.students ?? (referenceEstimate >= 0 ? referenceEstimate : null);
+    const previousEstimate = prior?.countSource === "Estimated" ? prior.students : null;
+    const students = manualCount ? prior.students : registered ?? previousEstimate ?? (referenceEstimate >= 0 ? referenceEstimate : null);
     return [{
       code,
       title: definition.title,
@@ -119,7 +126,9 @@ function prepareEvents(cycle: Cycle, reference: ReferenceData, referenceRevision
       examinerEdited: prior?.examinerEdited ?? false,
       durationEdited: prior?.durationEdited ?? false,
       students,
-      countSource: manualCount ? "Manual" : registered !== null ? "Registered" : students === null ? "Pending" : "Estimated",
+      countSource: manualCount ? "Manual" : registered !== null
+        ? cycle.registrationSource?.historical ? "Historical" : "Registered"
+        : students === null ? "Pending" : "Estimated",
       digital: definition.format === "digital",
       sittings: prior?.sittings ?? 1,
       excluded: prior?.scopeEdited ? prior.excluded : registered === 0,
@@ -261,13 +270,49 @@ function* candidates(proposal: Proposal, event: ExamEvent, number: number, dates
   }
 }
 
-export function suggestPlacements(proposal: Proposal, event: ExamEvent, number: number, preferredDate?: string, preferredSlot?: string, preferredRoom?: string) {
+function programmeDays(proposal: Proposal) {
+  const events = new Map(proposal.events.filter((event) => !event.excluded).map((event) => [event.code, event]));
+  const days = new Map<string, Map<string, Set<string>>>();
+  for (const sitting of proposal.sittings) {
+    const event = events.get(sitting.code);
+    if (!event) continue;
+    const programmes = days.get(sitting.date) ?? new Map<string, Set<string>>();
+    for (const program of programCodes(event)) {
+      const exams = programmes.get(program) ?? new Set<string>();
+      exams.add(event.code);
+      programmes.set(program, exams);
+    }
+    days.set(sitting.date, programmes);
+  }
+  return days;
+}
+
+function dailyPenalty(days: ReturnType<typeof programmeDays>, target: number, event: ExamEvent, date: string) {
+  const programmes = days.get(date);
+  const penalty = (count: number) => Math.max(0, count - target);
+  return [...new Set(programCodes(event))].reduce((total, program) => {
+    const exams = programmes?.get(program);
+    const count = exams?.size ?? 0;
+    return total + (exams?.has(event.code) ? 0 : penalty(count + 1) - penalty(count));
+  }, 0);
+}
+
+function rankedDates(dates: string[], penalty: (date: string) => number) {
+  return dates.map((date) => ({ date, penalty: penalty(date) })).sort((a, b) => a.penalty - b.penalty);
+}
+
+export function suggestPlacements(proposal: Proposal, event: ExamEvent, number: number, preferredDate?: string, preferredSlot?: string, preferredRoom?: string, rebalance = false) {
   if (event.sittingRules?.[number]?.manual) return [];
   const dates = examDates(proposal.constraints);
-  const eligible = preferredDate ? dates.filter((date) => date >= preferredDate) : dates;
+  const eligible = preferredDate && !rebalance ? dates.filter((date) => date >= preferredDate) : dates;
   const dateSet = new Set(eligible);
+  const days = programmeDays({ ...proposal, sittings: proposal.sittings.filter((item) => item.code !== event.code || item.number !== number) });
+  const penalty = (date: string) => dailyPenalty(days, dailyProgrammeTarget(proposal.constraints), event, date);
+  const ordered = rebalance && preferredDate
+    ? rankedDates(eligible, penalty).filter((entry) => entry.penalty < penalty(preferredDate)).map((entry) => entry.date)
+    : eligible;
   const suggestions: Sitting[] = [];
-  for (const candidate of candidates(proposal, event, number, eligible, preferredRoom, preferredSlot)) {
+  for (const candidate of candidates(proposal, event, number, ordered, preferredRoom, preferredSlot)) {
     if (!suggestions.some((item) => item.date === candidate.date) && !sittingProblems(proposal, candidate, dateSet).length) {
       suggestions.push(candidate);
       if (suggestions.length === 2) break;
@@ -300,13 +345,14 @@ export function generateProposal(cycle: Cycle, reference: ReferenceData, referen
   }
   const proposal: Proposal = {
     id: crypto.randomUUID(),
-    version: cycle.proposals.length + 1,
+    version: nextProposalVersion(cycle),
     createdAt: new Date().toISOString(),
     revision: cycle.revision,
     referenceRevision,
     constraints: cycle.constraints,
     rooms: reference.rooms,
     events,
+    registrationSource: cycle.registrationSource,
     registrationConflicts: cycle.registrationConflicts && Object.fromEntries([...conflicts].map(([code, pairs]) => [code, [...pairs]])),
     sittings: [],
   };
@@ -353,8 +399,38 @@ export function generateProposal(cycle: Cycle, reference: ReferenceData, referen
   for (const { event, number, priority } of pending) {
     if (priority || proposal.sittings.some((item) => item.code === event.code && item.number === number)) continue;
     const historicalRoom = reference.history.findLast((entry) => entry.code === event.code)?.room;
-    const placement = firstValid(candidates(proposal, event, number, dates, historicalRoom));
+    const counts = programmeDays(proposal);
+    const ordered = rankedDates(dates, (date) => dailyPenalty(counts, dailyProgrammeTarget(proposal.constraints), event, date));
+    const placement = firstValid(candidates(proposal, event, number, ordered.map((entry) => entry.date), historicalRoom));
     if (placement) proposal.sittings.push(placement);
+  }
+
+  // Move an entire exam only when the move reduces the total number of exams over the daily targets.
+  for (const event of events) {
+    const current = proposal.sittings.filter((item) => item.code === event.code);
+    const from = current[0]?.date;
+    if (!from || event.excluded || current.length !== event.sittings || current.some((item) => {
+      const rule = event.sittingRules?.[item.number];
+      return item.date !== from || rule?.manual || rule?.time;
+    })) continue;
+    const target = dailyProgrammeTarget(proposal.constraints);
+    const saved = proposal.sittings;
+    const remaining = saved.filter((item) => item.code !== event.code);
+    const counts = programmeDays({ ...proposal, sittings: remaining });
+    const penalty = (date: string) => dailyPenalty(counts, target, event, date);
+    const currentPenalty = penalty(from);
+    if (!currentPenalty) continue;
+    for (const { date, penalty: nextPenalty } of rankedDates(dates, penalty)) {
+      if (nextPenalty >= currentPenalty) break;
+      proposal.sittings = [...remaining];
+      for (const sitting of [...current].sort((a, b) => a.number - b.number)) {
+        const next = firstValid(candidates(proposal, event, sitting.number, [date], sitting.room, sitting.slotId));
+        if (!next) break;
+        proposal.sittings.push(next);
+      }
+      if (proposal.sittings.length === saved.length) break;
+      proposal.sittings = saved;
+    }
   }
   return proposal;
 }
@@ -383,26 +459,27 @@ export function proposalChanges(previous: Proposal, next: Proposal) {
 export function proposalAdvisories(proposal: Proposal) {
   const warnings: string[] = [];
   const information: string[] = [];
-  const dayProgrammes = new Map<string, Set<string>>();
+  const dailyLoad: { date: string; program: string; codes: string[] }[] = [];
   for (const event of proposal.events.filter((entry) => !entry.excluded)) {
-    const sittings = proposal.sittings.filter((sitting) => sitting.code === event.code);
     if (event.students === null || !event.examiner || !event.cohorts?.some((cohort) => cohort.program)) {
       information.push(`${event.code} · Review attendance, examiner or programme data.`);
     }
-    for (const sitting of sittings) {
-      for (const program of programCodes(event)) {
-        const key = `${sitting.date} · ${program}`;
-        const exams = dayProgrammes.get(key) ?? new Set<string>();
-        exams.add(event.code);
-        dayProgrammes.set(key, exams);
-      }
+  }
+  for (const [date, programmes] of programmeDays(proposal)) {
+    for (const [program, exams] of programmes) {
+      if (exams.size <= dailyProgrammeTarget(proposal.constraints)) continue;
+      dailyLoad.push({ date, program, codes: [...exams] });
+      warnings.push(`S05 · ${date} · ${program} has ${exams.size} exams.`);
     }
   }
-  for (const [key, exams] of dayProgrammes) {
-    if (exams.size > 2) warnings.push(`S05 · ${key} has ${exams.size} exams.`);
+  if (proposal.registrationSource?.historical) {
+    information.unshift(proposal.registrationConflicts
+      ? "H20 · Clash checks use exam pairs observed in the historical export."
+      : "H20 · The historical file supplies counts only. Student-level clashes cannot be checked with this file.");
+  } else {
+    information.unshift(proposal.registrationConflicts
+      ? "H20 · Clash checks cover the exam pairs in the supplied registration export."
+      : "H20 · Student-level clashes are not verified by aggregate registration counts.");
   }
-  information.unshift(proposal.registrationConflicts
-    ? "H20 · Clash checks cover the exam pairs in the supplied registration export."
-    : "H20 · Student-level clashes are not verified by aggregate registration counts.");
-  return { warnings, information };
+  return { warnings, information, dailyLoad };
 }

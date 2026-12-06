@@ -14,6 +14,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_EXPANDED_BYTES = 64 * 1024 * 1024
 HEADER_SCAN_ROWS = 30
 EXAM_CODE = re.compile(r"[0-9]+")
+EMPTY_MAPPING_CELL = {"", "-", "—", "–"}
 
 
 def _cell(value):
@@ -62,15 +63,29 @@ def _title_key(title):
     return " ".join(re.sub(r"[-‐‑–]", " ", title).split())
 
 
+def _compact_title_key(title):
+    # PDF extraction may add a line-wrap hyphen inside an otherwise identical word.
+    title = re.sub(r"(?<=\w)[-‐‑–]\s*(?=\w)", "", title)
+    return _title_key(title)
+
+
 def _mapping_preview(workbook, catalog):
     versions = set()
     mappings = {}
-    review, ready, excluded = [], [], []
+    review, ready, excluded, review_rows = [], [], [], []
+    seen_review_pairs = set()
     duplicates = identical = located = without_pair = 0
     lookup = defaultdict(set)
+    compact_lookup = defaultdict(set)
     for exam in catalog:
         if EXAM_CODE.fullmatch(exam.code):
-            lookup[(exam.program.strip().upper(), exam.spo.strip(), _title_key(exam.title))].add(exam.code)
+            scope = (exam.program.strip().upper(), exam.spo.strip())
+            lookup[(*scope, _title_key(exam.title))].add(exam.code)
+            compact_lookup[(*scope, _compact_title_key(exam.title))].add(exam.code)
+
+    def candidates(program, year, title):
+        scope = (program, str(year))
+        return lookup[(*scope, _title_key(title))] or compact_lookup[(*scope, _compact_title_key(title))]
 
     for sheet, header, rows in _matching_sheets(workbook, _mapping_header):
         old_column, new_column, old_year, new_year, old_program, new_program = header
@@ -90,32 +105,44 @@ def _mapping_preview(workbook, catalog):
             old_title, new_title = _cell(row[3]), _cell(row[0])
             position = f"{sheet}, row {number}"
             pair_label = f"{old_title or '—'} → {new_title or '—'}"
-            used_catalog = False
-            if (old_program and new_program and old_title not in {"", "-", "—"}
-                    and new_title not in {"", "-", "—"}):
-                if not old_code:
-                    candidates = lookup[old_program, str(old_year), _title_key(old_title)]
-                    if len(candidates) == 1:
-                        old_code = next(iter(candidates))
-                        used_catalog = True
-                if not new_code:
-                    candidates = lookup[new_program, str(new_year), _title_key(new_title)]
-                    if len(candidates) == 1:
-                        new_code = next(iter(candidates))
-                        used_catalog = True
-            if not EXAM_CODE.fullmatch(old_code) or not EXAM_CODE.fullmatch(new_code):
-                if old_title not in {"", "-", "—"} and new_title not in {"", "-", "—"}:
-                    missing = " / ".join(
-                        f"{program + ' ' if program else ''}SPO {year}: {title}"
-                        for code, program, year, title in (
-                            (old_code, old_program, old_year, old_title), (new_code, new_program, new_year, new_title)
-                        )
-                        if not EXAM_CODE.fullmatch(code)
-                    )
-                    review.append(f"{position}: no unique exam number for {missing}.")
-                else:
+            has_titles = old_title not in EMPTY_MAPPING_CELL and new_title not in EMPTY_MAPPING_CELL
+            has_numbers = EXAM_CODE.fullmatch(old_code) and EXAM_CODE.fullmatch(new_code)
+            if not has_titles and not has_numbers:
+                if old_title not in EMPTY_MAPPING_CELL or new_title not in EMPTY_MAPPING_CELL or old_code or new_code:
                     without_pair += 1
                     excluded.append(f"{position} · {pair_label} · no counterpart or section heading")
+                continue
+            endpoints = []
+            used_catalog = False
+            for code, program, year, title in (
+                (old_code, old_program, old_year, old_title), (new_code, new_program, new_year, new_title),
+            ):
+                options = sorted(candidates(program, year, title)) if program and has_titles else []
+                number_from_sheet = code if EXAM_CODE.fullmatch(code) else ""
+                resolved = number_from_sheet
+                if not resolved and code in EMPTY_MAPPING_CELL and len(options) == 1:
+                    resolved = options[0]
+                    used_catalog = True
+                endpoints.append({
+                    "program": program, "spo": str(year), "title": title,
+                    "code": resolved, "workbookCode": code, "candidates": options,
+                })
+            source, target = endpoints
+            old_code, new_code = source["code"], target["code"]
+            if not old_code or not new_code:
+                key = tuple((item["program"], item["spo"], _title_key(item["title"]), item["workbookCode"])
+                            for item in endpoints)
+                if key in seen_review_pairs:
+                    duplicates += 1
+                    excluded.append(f"{position} · {pair_label} · repeated pair")
+                    continue
+                seen_review_pairs.add(key)
+                missing = " / ".join(
+                    f"{item['program']} SPO {item['spo']}: {item['title']}".strip()
+                    for item in endpoints if not item["code"]
+                )
+                review.append(f"{position}: no unique exam number for {missing}.")
+                review_rows.append({"id": position, "source": source, "target": target})
                 continue
             if old_code == new_code:
                 identical += 1
@@ -133,9 +160,9 @@ def _mapping_preview(workbook, catalog):
                 mapping["sourceProgram"] = old_program
             if new_program:
                 mapping["targetProgram"] = new_program
-            if old_title not in {"", "-", "—"}:
+            if old_title not in EMPTY_MAPPING_CELL:
                 mapping["sourceTitle"] = old_title
-            if new_title not in {"", "-", "—"}:
+            if new_title not in EMPTY_MAPPING_CELL:
                 mapping["targetTitle"] = new_title
             if used_catalog:
                 mapping["source"] = "Exam List"
@@ -161,13 +188,14 @@ def _mapping_preview(workbook, catalog):
     new_label = f"{new_program} SPO {new_year}".strip()
     notes = [
         f"{old_label} → {new_label}. The {new_year} exam number will be used.",
-        f"{len(mappings)} resolved · {len(review)} pairs to review · {without_pair} rows without a counterpart · "
+        f"{len(mappings) + len(review) + identical} pairs detected · {len(mappings)} resolved · "
+        f"{len(review)} pairs to review · {without_pair} rows without a counterpart · "
         f"{duplicates} repeated pairs · {identical} already use the same code.",
     ]
     if located:
-        notes.append(f"{located} pairs use exact programme, SPO and title matches from Exam List. Check these before applying.")
+        notes.append(f"{located} pairs use programme, SPO and normalized title matches from Exam List. Check these before applying.")
     return {"kind": "mappings", "rows": list(mappings.values()), "notes": notes, "review": review,
-            "audit": {"ready": ready, "review": review, "excluded": excluded}}
+            "reviewRows": review_rows, "audit": {"ready": ready, "review": review, "excluded": excluded}}
 
 
 def _registration_header(row):
@@ -179,13 +207,20 @@ def _registration_header(row):
 
 
 def _term_label(text):
-    match = re.search(r"\b(ws|ss|wintersemester|sommersemester)[\s_-]*(20\d{2})\b", text, re.I)
+    match = re.search(r"(?<![a-z0-9])(ws|ss|wintersemester|sommersemester)[\s_-]*(20\d{2})(?!\d)", text, re.I)
     if match:
         term = "WS" if match[1].casefold() in {"ws", "wintersemester"} else "SS"
         return f"{term} {match[2]}"
 
 
-def _registration_preview(workbook, filename, cycle_term, mappings):
+def _registration_term(value):
+    match = re.fullmatch(r"(20\d{2})([12])", value)
+    if match:
+        return f"{'SS' if match[2] == '1' else 'WS'} {match[1]}"
+    return _term_label(value)
+
+
+def _registration_preview(workbook, filename, cycle_term, mappings, allow_historical):
     counts = defaultdict(set)
     exams_by_student = defaultdict(set)
     terms = set()
@@ -201,7 +236,7 @@ def _registration_preview(workbook, filename, cycle_term, mappings):
                 skipped += 1
                 continue
             if term_column is not None and (term := _cell(row[term_column])):
-                terms.add(term)
+                terms.add(_registration_term(term) or term)
             exams_by_student[student].add(code)
             target = mappings.get(code, code)
             if student in counts[target]:
@@ -214,8 +249,11 @@ def _registration_preview(workbook, filename, cycle_term, mappings):
     if not counts:
         raise ValueError("No rows contain both an exam number and a student identifier.")
     detected_term = _term_label(next(iter(terms), "")) or _term_label(filename)
-    if detected_term and cycle_term and detected_term != cycle_term:
-        raise ValueError(f"The file is for {detected_term}, but this planning cycle is {cycle_term}. Open the matching cycle first.")
+    if detected_term and cycle_term and detected_term != cycle_term and not allow_historical:
+        raise ValueError(
+            f"The file is for {detected_term}, but this planning cycle is {cycle_term}. "
+            "Choose Historical data (test planning) to use it for a simulation."
+        )
     conflict_pairs = set()
     for exam_codes in exams_by_student.values():
         for pair in combinations(sorted(exam_codes), 2):
@@ -224,11 +262,12 @@ def _registration_preview(workbook, filename, cycle_term, mappings):
                 raise ValueError("Too many overlapping registration pairs. Check whether the export uses a unique identifier for each student.")
     return {
         "kind": "registrations",
+        "sourceTerm": detected_term,
         "conflictPairs": sorted(conflict_pairs),
         "rows": [{"code": code, "students": len(students)} for code, students in sorted(counts.items())],
         "notes": [
             f"{duplicates} duplicate registrations removed; {skipped} incomplete rows skipped.",
-            f"Source semester: {detected_term}." if detected_term else "No readable semester label found. Verify that this file belongs to the selected cycle.",
+            f"Source semester: {detected_term}." if detected_term else "No readable semester label found. Verify the source semester.",
             "Counts and conflict pairs include all valid rows supplied. Use active registrations and consistent student identifiers.",
         ],
     }
@@ -358,7 +397,7 @@ def _history_preview(workbook):
     }
 
 
-def preview_workbook(kind, stream, filename, cycle_term, mappings, catalog=()):
+def preview_workbook(kind, stream, filename, cycle_term, mappings, catalog=(), *, allow_historical=False):
     try:
         with ZipFile(stream) as archive:
             if sum(entry.file_size for entry in archive.infolist()) > MAX_EXPANDED_BYTES:
@@ -374,7 +413,7 @@ def preview_workbook(kind, stream, filename, cycle_term, mappings, catalog=()):
             return _rooms_preview(workbook)
         if kind == "history":
             return _history_preview(workbook)
-        return _registration_preview(workbook, filename, cycle_term, mappings)
+        return _registration_preview(workbook, filename, cycle_term, mappings, allow_historical)
     finally:
         workbook.close()
 

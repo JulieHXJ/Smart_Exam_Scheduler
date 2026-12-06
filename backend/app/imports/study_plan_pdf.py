@@ -96,7 +96,7 @@ def normalized(text: str) -> str:
 def base_title(text: str) -> str:
     """Ignore bilingual translations when matching a BZV against its note."""
     text = re.sub(r"\([^)]*\)", "", normalized(text))
-    return re.sub(r"(?<=\w)-\s+(?=\w)", "", normalized(text)).casefold()
+    return re.sub(r"(?<=\w)-\s*(?=\w)", "", normalized(text)).casefold()
 
 
 def table_rows(rectangles):
@@ -281,6 +281,11 @@ def preview_study_plan(path, filename: str) -> list[dict]:
         for program, year in prefixes
     ]
 
+PREREQUISITE_NOTE = re.compile(
+    r"(?:Requirements for participation:|Zulassungsvoraussetzung:)\s*"
+    r"((?:Practical work|Praktikum) .+?),\s*(?:cf\.|vgl\.)\s*SPO"
+)
+
 
 def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
     counts = Counter(row.exam_number for row in rows)
@@ -289,9 +294,20 @@ def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
         "source_file": metadata["source_file"], "source_term": metadata["source_term"],
         "exams": [], "prerequisites": [], "review": [], "excluded": [],
     }
-    practice_rows = [row for row in rows if is_practice(row)]
+    referenced_practices = {
+        base_title(reference[1])
+        for row in rows if (reference := PREREQUISITE_NOTE.search(normalized(row.note)))
+    } if not strict else set()
+    practice_rows = [
+        row for row in rows if is_practice(row)
+        or (base_title(row.title) in referenced_practices and re.match(r"^Praktikum\s+", row.title, re.I)
+            and normalized(row.description).casefold() in {"studienarbeit", "übungen"})
+    ]
+    practice_set = set(practice_rows)
     used_practices = set()
     for row in rows:
+        if row in practice_set:
+            continue
         status, reason, exam = classify(row, source_spo, counts[row.exam_number] > 1, mandatory, program)
         if not mandatory and row.source_numbers and not row.exam_number:
             reason = (
@@ -308,11 +324,7 @@ def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
             exam["second_examiner"] = normalized(row.second_examiner)
         note = normalized(row.note)
         if "Requirements for participation:" in note or "Zulassungsvoraussetzung:" in note:
-            reference = re.search(
-                r"(?:Requirements for participation:|Zulassungsvoraussetzung:)\s*"
-                r"((?:Practical work|Praktikum) .+?),\s*(?:cf\.|vgl\.)\s*SPO",
-                note,
-            )
+            reference = PREREQUISITE_NOTE.search(note)
             if reference is None:
                 if strict:
                     raise ValueError(f"page {row.page}, exam {row.exam_number}: cannot resolve prerequisite note")

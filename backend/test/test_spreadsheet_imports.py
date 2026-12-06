@@ -77,6 +77,30 @@ def test_registration_preview_counts_unique_students_and_checks_term():
     assert "WS 2025" in wrong_term.json()["detail"]
 
 
+def test_single_historical_term_can_be_explicitly_used_for_a_different_cycle():
+    header = ["psem", "Matrikelnummer", "pnr"]
+    workbook = workbook_file(("Registrations", [header, [20251, "test-100", 1001], [20251, "test-100", 1002]]))
+    mixed = workbook_file(("Registrations", [header, [20251, "test-100", 1001], [20252, "test-100", 1002]]))
+    app.dependency_overrides[require_admin] = lambda: {"role": "admin"}
+    try:
+        with TestClient(app) as client:
+            strict = preview(client, "registrations", workbook, "export.xlsx", cycle_term="WS 2026")
+            test_run = preview(client, "registrations", workbook, "export.xlsx", cycle_term="WS 2026",
+                               allow_historical="true")
+            mixed_run = preview(client, "registrations", mixed, "export.xlsx", cycle_term="WS 2026",
+                                allow_historical="true")
+    finally:
+        app.dependency_overrides.pop(require_admin)
+    assert strict.status_code == 422
+    assert "SS 2025" in strict.json()["detail"]
+    assert test_run.status_code == 200
+    assert test_run.json()["sourceTerm"] == "SS 2025"
+    assert test_run.json()["rows"] == [{"code": "1001", "students": 1}, {"code": "1002", "students": 1}]
+    assert test_run.json()["conflictPairs"] == [["1001", "1002"]]
+    assert "test-100" not in test_run.text
+    assert mixed_run.status_code == 422
+
+
 def test_faculty_history_preserves_source_semester_and_missing_exam_numbers():
     workbook = workbook_file(
         ("Gesamt", [
@@ -135,6 +159,60 @@ def test_in_mapping_uses_catalog_only_with_matching_programme_and_spo():
         "sourceTitle": "Old title", "targetTitle": "New title",
     }]
     assert "IN SPO 2025: Unmatched" in matched.json()["review"][0]
+
+
+def test_mapping_preview_preserves_known_number_and_ambiguous_scoped_candidates():
+    from types import SimpleNamespace
+
+    from app.imports.spreadsheets import preview_workbook
+
+    workbook = workbook_file(("Tabelle1", [
+        ["Studiengang KIR SPO2026 / TI SPO 2023"],
+        ["KIR SPO2026", "Semester", None, "TI SPO 2023", None, None, "Prüfer"],
+        ["Grundlagen der Programmierung", 1, None, "Programmieren 1", 1, 4900110, "Example"],
+        ["Computernetzwerke", 2, 4901010, "Datenkommunikation", 2, None, "Example"],
+        [None, 2, None, None, 2],
+    ]))
+    catalog = [
+        SimpleNamespace(program=program, spo=spo, title=title, code=code)
+        for program, spo, title, code in [
+            ("KIR", "2026", "Grundlagen der Programmierung", "4901001"),
+            ("KIR", "2026", "Grundlagen der Programmierung", "4901002"),
+            ("TI", "2023", "Grundlagen der Programmierung", "4901003"),
+            ("TI", "2023", "Datenkommunikati- on", "4900130"),
+        ]
+    ]
+    result = preview_workbook("mappings", BytesIO(workbook), "mapping.xlsx", "", {}, catalog)
+    assert "2 pairs detected · 1 resolved · 1 pairs to review · 0 rows without a counterpart" in result["notes"][1]
+    assert result["rows"][0]["code"] == "4900130"
+    assert result["rows"][0]["sharedCode"] == "4901010"
+    row, = result["reviewRows"]
+    assert row["id"] == "Tabelle1, row 3"
+    assert row["source"]["code"] == "4900110"
+    assert row["target"]["code"] == ""
+    assert row["target"]["candidates"] == ["4901001", "4901002"]
+
+
+def test_study_plan_preview_links_named_practice_described_as_coursework(monkeypatch):
+    metadata = {
+        "program_code": "IN", "spo_version": "2019", "kind": "compulsory",
+        "source_file": "study-plan.pdf", "source_term": "WS 2026/27",
+    }
+    courses = [
+        study_plan_pdf.SourceRow(
+            1, 1, "Software-\nEngineering 1", "3970030", "Example", "",
+            "Schriftliche Prüfung, 60 Minuten", "",
+            "Zulassungsvoraussetzung: Praktikum Software-Engineering 1, vgl. SPO",
+        ),
+        study_plan_pdf.SourceRow(
+            1, 1, "Praktikum\nSoftware- Engineering 1", "3970031", "", "", "Studienarbeit", "", "",
+        ),
+    ]
+    monkeypatch.setattr(study_plan_pdf, "_read_pdf", lambda *_: (metadata, courses))
+    document, = study_plan_pdf.preview_study_plan(BytesIO(), metadata["source_file"])
+    assert [exam["exam_number"] for exam in document["exams"]] == ["3970030"]
+    assert [item["prerequisite_number"] for item in document["prerequisites"]] == ["3970031"]
+    assert not document["review"]
 
 
 def test_study_plan_preview_returns_manual_review_metadata(monkeypatch):
