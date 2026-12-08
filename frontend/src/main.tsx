@@ -7,9 +7,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 import { useAuth } from "./features/auth/store";
 
-import { isDemo } from "@/lib/demo";
-
-if (!isDemo) void useAuth.getState().load();
+void useAuth.getState().load();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

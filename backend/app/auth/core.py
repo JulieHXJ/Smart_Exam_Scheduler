@@ -4,7 +4,6 @@ import hmac
 import os
 import secrets
 import smtplib
-import ssl
 import string
 import threading
 import time
@@ -22,13 +21,11 @@ _sessions = {}  # token digest -> {email, expires}
 _requests = defaultdict(deque)  # per email and IP
 
 def allowed_accounts():
-    accounts = {}
-    for role, legacy_key in (("tester", "ALLOWED_TEST_EMAIL"), ("admin", "ALLOWED_ADMIN_EMAIL")):
-        for key in (legacy_key, f"{legacy_key}S"):
-            for value in os.getenv(key, "").split(","):
-                if email := value.strip().casefold():
-                    accounts[email] = role
-    return accounts
+    return {
+        email.strip().casefold(): role
+        for key, role in (("ALLOWED_ADMIN_EMAIL", "admin"), ("ALLOWED_TEST_EMAIL", "tester"))
+        if (email := os.getenv(key, "")).strip()
+    }
 
 def signing_key():
     value = os.getenv("AUTH_SECRET", "")
@@ -54,7 +51,7 @@ def send_code(email, code):
     msg.set_content(f"Your sign-in code is: {code}\nIt expires in 5 minutes.\n")
     with smtplib.SMTP(host, port, timeout=10) as smtp:
         if os.getenv("SMTP_STARTTLS", "false").lower() == "true":
-            smtp.starttls(context=ssl.create_default_context())
+            smtp.starttls()
         username = os.getenv("SMTP_USERNAME")
         if username:
             smtp.login(username, os.environ["SMTP_PASSWORD"])
