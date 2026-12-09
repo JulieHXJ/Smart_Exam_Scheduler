@@ -21,11 +21,16 @@ _sessions = {}  # token digest -> {email, expires}
 _requests = defaultdict(deque)  # per email and IP
 
 def allowed_accounts():
-    return {
-        email.strip().casefold(): role
-        for key, role in (("ALLOWED_ADMIN_EMAIL", "admin"), ("ALLOWED_TEST_EMAIL", "tester"))
-        if (email := os.getenv(key, "")).strip()
-    }
+    accounts = {}
+    for role, legacy_key in (
+        ("tester", "ALLOWED_TEST_EMAIL"),
+        ("admin", "ALLOWED_ADMIN_EMAIL"),
+    ):
+        for key in (legacy_key, f"{legacy_key}S"):
+            for value in os.getenv(key, "").split(","):
+                if email := value.strip().casefold():
+                    accounts[email] = role
+    return accounts
 
 def signing_key():
     value = os.getenv("AUTH_SECRET", "")
