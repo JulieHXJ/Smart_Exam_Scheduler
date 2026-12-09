@@ -1,13 +1,16 @@
+import { useI18n } from "@/features/language/language";
+import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
   CalendarDays,
   FileText,
   House,
-  TriangleAlert,
+  Database,
+  Plus,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
-import { Progress } from "@/components/ui/progress";
+import { CreateCycleDialog } from "@/features/workspace/CycleDialogs";
 import {
   Sidebar,
   SidebarContent,
@@ -16,7 +19,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -24,67 +26,63 @@ import {
 } from "@/components/ui/sidebar";
 import { UserMenu } from "./UserMenu";
 
-type NavItem = { title: string; to: string; icon: LucideIcon; badge?: number };
+type NavItem = { title: string; to: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { title: "Home", to: "/", icon: House },
+  { title: "Reference Data", to: "/reference-data", icon: Database },
   { title: "Planning", to: "/planning", icon: FileText },
   { title: "Schedule", to: "/schedule", icon: CalendarDays },
-  { title: "Conflicts", to: "/conflicts", icon: TriangleAlert, badge: 3 },
 ];
 
 export function AppSidebar() {
-  const { state } = useSidebar();
+  const { t } = useI18n();
+  const { state, setOpenMobile } = useSidebar();
+  const [creating, setCreating] = useState(false);
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="h-16 justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:px-2">
-        <Logo compact={state === "collapsed"} />
-      </SidebarHeader>
+    <>
+      <Sidebar collapsible="icon">
+        <SidebarHeader className="h-16 justify-center border-b border-sidebar-border px-4 group-data-[collapsible=icon]:px-2">
+          <Logo compact={state === "collapsed"} />
+        </SidebarHeader>
 
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-widest text-sidebar-foreground/50">
-            Workspace
-          </SidebarGroupLabel>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-widest text-sidebar-foreground/50">{t("Workspace")}</SidebarGroupLabel>
+            <SidebarMenu>
+              {NAV.map((item) => (
+                <SidebarMenuItem key={item.to}>
+                  <SidebarMenuButton
+                    asChild
+                    tooltip={t(item.title)}
+                    className="h-10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-primary/60"
+                  >
+                    <NavLink to={item.to} end={item.to === "/"}>
+                      <item.icon />
+                      <span>{t(item.title)}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        </SidebarContent>
+
+        <SidebarFooter className="gap-3">
           <SidebarMenu>
-            {NAV.map((item) => (
-              <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton
-                  asChild
-                  tooltip={item.title}
-                  className="h-10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-primary/60"
-                >
-                  <NavLink to={item.to} end={item.to === "/"}>
-                    <item.icon />
-                    <span>{item.title}</span>
-                  </NavLink>
-                </SidebarMenuButton>
-                {item.badge !== undefined && (
-                  <SidebarMenuBadge className="rounded-full bg-primary text-primary-foreground">
-                    {item.badge}
-                  </SidebarMenuBadge>
-                )}
-              </SidebarMenuItem>
-            ))}
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip={t("New Planning Cycle")} className="h-10 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+                onClick={() => { setOpenMobile(false); setCreating(true); }}>
+                <Plus /><span>{t("New Planning Cycle")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           </SidebarMenu>
-        </SidebarGroup>
-      </SidebarContent>
-
-      <SidebarFooter className="gap-3">
-        <div className="rounded-xl border border-sidebar-border p-4 group-data-[collapsible=icon]:hidden">
-          <div className="flex items-center justify-between text-xs">
-            <span>Schedule readiness</span>
-            <span className="font-semibold text-primary">86%</span>
-          </div>
-          <Progress value={86} className="mt-3 h-1 bg-white/10" />
-          <p className="mt-3 text-[11px] opacity-50">
-            159 of 184 exams scheduled
-          </p>
-        </div>
-        <UserMenu />
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+          <UserMenu />
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <CreateCycleDialog open={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }
