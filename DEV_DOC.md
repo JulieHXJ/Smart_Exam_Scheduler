@@ -1,6 +1,6 @@
 # Smart Exam Scheduler — Developer Documentation
 
-**Status:** Planning workflow and email OTP backend implemented as development MVP; frontend integration and production hardening pending. 
+**Status:** The browser workspace supports cycle setup, reference and registration imports, proposal review and confirmation. FastAPI provides email OTP and school-file previews.
 **Updated:** Nov 2026
 
 ## 1. Architectural goal
@@ -168,14 +168,27 @@ The example `DATABASE_URL` in `backend/.env.example` matches the local Compose s
 
 See [StudyPlan, ExamDefinition and BZV import](docs/study-plan-import.md) for file validation, PDF preview, database import, version checks and acceptance steps. Apply Alembic migration 0002 before database preview or import.
 
+## 8. Planning workspace and data imports
+
+The React workspace in `frontend/src/features/workspace/` persists reference data, cycles, proposals and import history in browser local storage. The local app and Pages demo use separate storage keys. FastAPI returns normalized preview data from `POST /api/imports/{kind}/preview`. **Apply import** stores the accepted rows in the browser workspace. The planning API endpoints listed above are a separate prototype. Shared database persistence for this workspace is future work.
+
+| Data | Supported workflow | Acceptance check |
+| --- | --- | --- |
+| Study plans | Supported THA PDF layouts in the local app, or the prepared spreadsheet template | Match the programme and SPO to the PDF. Check that all source exam rows are represented, then verify the classification and reasons for review or exclusion. |
+| Exam mappings | School Excel workbooks in the local app, or the prepared template | Check both exam numbers and, when available, each programme and SPO. Review unmatched pairs against the corresponding study plans and confirm that the exams are actually held together. |
+| Rooms | THA room workbook or prepared spreadsheet | Verify room codes and capacities. The Room column includes the code in parentheses when a distinct name is available. |
+| Historical schedules | Supported faculty workbook layout or prepared spreadsheet | Verify the term, dates, rooms and exam numbers against the original. |
+| Registrations | School Excel export in the local app, or the prepared counts template | Open the matching term and compare incoming counts to the previous counts and exam catalogue before applying. |
+
+The study plan report lists imported candidates, rows requiring review, excluded rows and BZV prerequisites. Each entry includes the original page, exam number where present and the classification details. Use the counts to reconcile parsed rows, and compare against the PDF to catch an unrecognized row or page. Portfolio components and placeholder exam numbers can require confirmation from the exam office before scheduling.
+
+Mapping reports show resolved pairs, rows requiring review and excluded rows with their reasons. Reconcile the workbook against the report, then use the current study plans, registrations and historical schedules to identify potential shared exams beyond the workbook. Course equivalence alone does not establish that exams share a sitting.
+
+Reports from supported imports are saved under **Reference Data → Import history** when applied. The latest reference import can be undone until a later reference edit or import. Registration undo is independent per cycle and restores the previous counts. Applying or undoing data updates can make a proposal stale. Review the updated inputs and regenerate the proposal when needed.
+
 ## 9. Next milestones
 
-1. React OTP integration (frontend owner): connect the four endpoints, remove password form, create protected routes.
-2. Backend authorization: admin-only proposal confirmation; decide tester permissions for every mutation; add negative tests.
-3. End-to-end integration: Mailpit, browser OTP, session persistence within one server run, logout, invalid/expired code/error UX.
-4. PostgreSQL: persist PlanningCycle, Schedule, room unavailability, proposals, OTP/session state; include migrations and safe updates.
-5. Planning Workspace: load cycle/schedule, visualize diffs, review constraints, generate/confirm proposals.
-6. Data pipeline: import reference data and later real registrations; reconcile exam events per cycle.
-7. Solver: expand hard/soft constraints, benchmark against greedy baseline, evaluate constraint solving / optimization.
-8. Delivery and AI: deployment/security review, audit trail/export, then AI-assisted analysis when deterministic rules are stable.
-
+1. Validate school data with the exam office, especially portfolio components, placeholder exam numbers and shared-exam mappings.
+2. Connect the workspace to persistent backend storage for reference data, planning cycles and schedule versions.
+3. Extend scheduling constraints and benchmark proposal generation against representative planning cycles.
+4. Harden deployment and access controls for shared use.
