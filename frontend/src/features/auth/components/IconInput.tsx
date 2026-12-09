@@ -12,7 +12,7 @@ type Props = ComponentProps<typeof Input> & {
 export function IconInput({ label, icon: Icon, trailing, id, ...props }: Props) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={id} className="text-sm font-semibold">
+      <Label htmlFor={id} className="text-sm font-medium">
         {label}
       </Label>
       <div className="relative">

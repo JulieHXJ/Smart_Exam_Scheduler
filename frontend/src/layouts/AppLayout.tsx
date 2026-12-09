@@ -11,7 +11,7 @@ export function AppLayout() {
   const { t } = useI18n();
   return (
     <TooltipProvider delayDuration={200}>
-      <SidebarProvider style={{ "--sidebar-width": "15rem" } as CSSProperties}>
+      <SidebarProvider style={{ "--sidebar-width": "16rem" } as CSSProperties}>
         <AppSidebar />
         <SidebarInset className="bg-muted/40">
           <TopBar />

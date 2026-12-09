@@ -183,7 +183,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         <Field label={t("Choose file")}><Input type="file" accept={kind === "exams" && !isDemo ? ".pdf,.csv,.xlsx,.xlsm" : ".csv,.xlsx,.xlsm"} disabled={busy} onChange={(e) => {
           setFile(e.target.files?.[0]); setSheets([]); selectSource([], 0, "1", kind);
         }} /></Field>
-        {(!automatic || isDemo) && <a className="w-fit text-sm font-medium text-primary underline underline-offset-4" download={`${kind}-template.csv`}
+        {(!automatic || isDemo) && <a className="w-fit text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground" download={`${kind}-template.csv`}
           href={`data:text/csv;charset=utf-8,${encodeURIComponent(IMPORT_COLUMNS[kind] + "\n")}`}>{t("Download CSV template")}</a>}
         {automatic && isDemo && <Notice>{t("The public demo accepts prepared files using the CSV template.")}</Notice>}
         {kind === "registrations" && <>

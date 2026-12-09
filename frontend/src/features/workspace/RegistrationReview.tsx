@@ -58,7 +58,7 @@ export function RegistrationReview({ cycle, proposal, onInspect }: {
 
   if (!cycle.registrations) return null;
   return <details className="min-w-0 rounded-xl border bg-card p-4">
-    <summary className="cursor-pointer font-semibold">
+    <summary className="cursor-pointer font-medium">
       {t("Registration review · {count} exam codes", { count: rows.length })}
       {pending > 0 && <span className="ml-2 text-sm font-normal text-muted-foreground">{t("{count} unmatched codes", { count: pending })}</span>}
     </summary>

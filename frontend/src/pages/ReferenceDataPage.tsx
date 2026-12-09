@@ -130,14 +130,14 @@ export function ReferenceDataPage() {
   const history = imports.filter((record) => category[view].includes(record.kind));
   return <div className="grid gap-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-3xl font-semibold tracking-tight">{t("Reference Data")}</h1>
+      <div><h1 className="text-3xl font-medium tracking-tight">{t("Reference Data")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("Exam definitions, rooms and historical schedules used across planning cycles.")}</p></div>
       <Button onClick={() => setOpened(true)}><Upload /> {t("Import Data")}</Button>
     </header>
     <nav aria-label={t("Reference data sections")} className="flex gap-1 border-b">
       {VIEWS.map((item) => <NavLink key={item.id} to={`?view=${item.id}`}
         aria-current={view === item.id ? "page" : false}
-        className={`border-b-2 px-3 py-2 text-sm font-medium ${view === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+        className={`border-b-2 px-3 py-2 text-sm font-medium ${view === item.id ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
         {t(item.label)}
       </NavLink>)}
     </nav>
@@ -168,7 +168,7 @@ export function ReferenceDataPage() {
       </Table>
     </div> : <Notice>{view === "exams" && query ? t("No exams match your search.") : t("No records yet. Use Import Data to add a file.")}</Notice>}
     {history.length > 0 && <section className="grid gap-2" aria-label={t("Import history")}>
-      <h2 className="text-sm font-semibold">{t("Import history")}</h2>
+      <h2 className="text-sm font-medium">{t("Import history")}</h2>
       {history.map((item) => <div className="grid gap-2 rounded-md border px-3 py-2" key={item.id}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
