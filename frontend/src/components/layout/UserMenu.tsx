@@ -53,17 +53,17 @@ export function UserMenu() {
               className="data-[state=open]:bg-sidebar-accent"
             >
               <Avatar className="size-8">
-                <AvatarFallback className="bg-primary/20 text-xs font-semibold text-primary">
+                <AvatarFallback className="bg-sidebar-accent text-xs font-medium text-sidebar-foreground">
                   {initials}
                 </AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-semibold">{name}</span>
-                <span className="truncate text-xs opacity-60">
+                <span className="truncate text-sm font-medium">{name}</span>
+                <span className="truncate text-xs text-sidebar-muted">
                   {t(ROLE_LABEL[user.role])}
                 </span>
               </div>
-              <ChevronsUpDown className="size-4 opacity-60" />
+              <ChevronsUpDown className="size-4 text-sidebar-muted" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-56">

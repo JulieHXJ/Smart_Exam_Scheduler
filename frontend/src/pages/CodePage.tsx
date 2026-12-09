@@ -15,7 +15,7 @@ import { ApiError } from "@/lib/api";
 const CODE_PATTERN = "^[A-HJ-NP-Za-hj-np-z2-9]*$";
 const RESEND_SECONDS = 30;
 
-const slot = "h-14 w-11 text-xl font-semibold sm:w-12";
+const slot = "h-14 w-11 text-xl font-medium sm:w-12";
 
 export function CodePage() {
   const { t } = useI18n();
@@ -67,7 +67,7 @@ export function CodePage() {
 
   return (
     <div className="w-full max-w-[560px] text-center">
-      <h1 className="text-4xl font-bold tracking-tight">{t("We emailed you a code")}</h1>
+      <h1 className="text-4xl font-medium tracking-tight text-balance">{t("We emailed you a code")}</h1>
       <p className="mx-auto mt-4 max-w-[460px] text-sm text-muted-foreground">
         {t("We've sent an email to {email}. Enter the code here to continue. It expires in 5 minutes. If you can't see the email, check your spam or junk folder.", { email })}
       </p>
@@ -115,7 +115,7 @@ export function CodePage() {
           <button
             type="button"
             onClick={resend}
-            className="text-primary underline-offset-4 hover:underline"
+            className="font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
           >{t("Request a new code.")}</button>
         )}
       </p>

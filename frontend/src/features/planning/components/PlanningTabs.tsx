@@ -14,12 +14,12 @@ export function PlanningTabs() {
       aria-label="Planning sections"
       className="mb-6 overflow-x-auto border-b"
     >
-      <ul className="flex min-w-max gap-8">
+      <ul className="flex min-w-max gap-6">
         {TABS.map((tab) => (
           <li key={tab.to}>
             <NavLink
               to={tab.to}
-              className="-mb-px block border-b-2 border-transparent px-1 pb-3 pt-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary"
+              className="-mb-px block border-b-2 border-transparent px-1 pb-3 pt-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground"
             >
               {tab.label}
               {tab.count !== undefined && (

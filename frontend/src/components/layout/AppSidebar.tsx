@@ -49,14 +49,14 @@ export function AppSidebar() {
 
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-widest text-sidebar-foreground/50">{t("Workspace")}</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-sidebar-muted">{t("Workspace")}</SidebarGroupLabel>
             <SidebarMenu>
               {NAV.map((item) => (
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
                     asChild
                     tooltip={t(item.title)}
-                    className="h-10 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:ring-1 aria-[current=page]:ring-primary/60"
+                    className="relative h-9 text-sidebar-foreground/80 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:before:opacity-100"
                   >
                     <NavLink to={item.to} end={item.to === "/"}>
                       <item.icon />
@@ -72,7 +72,7 @@ export function AppSidebar() {
         <SidebarFooter className="gap-3">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("New Planning Cycle")} className="h-10 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
+              <SidebarMenuButton tooltip={t("New Planning Cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
                 onClick={() => { setOpenMobile(false); setCreating(true); }}>
                 <Plus /><span>{t("New Planning Cycle")}</span>
               </SidebarMenuButton>

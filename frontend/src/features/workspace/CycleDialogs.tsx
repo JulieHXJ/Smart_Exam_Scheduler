@@ -17,7 +17,7 @@ import { useWorkspace } from "./store";
 function PeriodFields({ periods, onChange }: { periods: Period[]; onChange: (periods: Period[]) => void }) {
   const { t } = useI18n();
   return <fieldset className="grid gap-3">
-    <legend className="mb-2 text-sm font-semibold">{t("Examination dates")}</legend>
+    <legend className="mb-2 text-sm font-medium">{t("Examination dates")}</legend>
     {periods.map((period, index) => (
       <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2" key={index}>
         <Field label={t("Period {number} start", { number: index + 1 })}><Input type="date" value={period.start} onChange={(e) =>
@@ -36,7 +36,7 @@ function PeriodFields({ periods, onChange }: { periods: Period[]; onChange: (per
 function SlotFields({ slots, onChange }: { slots: Constraints["slots"]; onChange: (slots: Constraints["slots"]) => void }) {
   const { t } = useI18n();
   return <fieldset className="grid gap-3">
-    <legend className="mb-2 text-sm font-semibold">{t("Default daily slots")}</legend>
+    <legend className="mb-2 text-sm font-medium">{t("Default daily slots")}</legend>
     {slots.map((slot, index) => (
       <div key={slot.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
         <Field label={t("Slot {number} start", { number: index + 1 })}><Input type="time" value={slot.start} onChange={(e) =>
@@ -146,7 +146,7 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
       }}>
         <PeriodFields periods={config.periods} onChange={(periods) => setConfig({ ...config, periods })} />
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 text-sm font-semibold">{t("Available weekdays")}</legend>
+          <legend className="mb-2 text-sm font-medium">{t("Available weekdays")}</legend>
           {WEEKDAY_OPTIONS.map(({ value, label }) => <label key={value} className="flex gap-1 rounded-md border px-2 py-1 text-sm">
             <input type="checkbox" checked={config.weekdays.includes(value)} onChange={(e) => setConfig({
               ...config, weekdays: e.target.checked ? [...config.weekdays, value] : config.weekdays.filter((day) => day !== value),
@@ -162,7 +162,7 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
           <p className="text-sm text-muted-foreground">{t("Generation tries to stay at or below this target. Exceeding it raises a warning.")}</p>
         </fieldset>
         <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-semibold">{t("Holidays, reservations and availability exceptions")}</legend>
+          <legend className="mb-2 text-sm font-medium">{t("Holidays, reservations and availability exceptions")}</legend>
           {config.blocks.map((block, index) => {
             const edit = (patch: Partial<typeof block>) => setConfig({
               ...config, blocks: config.blocks.map((item) => block.id === item.id ? { ...item, ...patch } : item),

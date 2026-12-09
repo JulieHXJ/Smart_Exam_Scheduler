@@ -4,11 +4,9 @@ export function PageHeader({ eyebrow, title, description }: Props) {
   return (
     <div className="mb-8">
       {eyebrow && (
-        <p className="text-xs font-bold uppercase tracking-widest text-primary">
-          {eyebrow}
-        </p>
+        <p className="mb-1 text-sm text-muted-foreground">{eyebrow}</p>
       )}
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-medium tracking-tight">{title}</h1>
       {description && (
         <p className="mt-2 text-sm text-muted-foreground">{description}</p>
       )}

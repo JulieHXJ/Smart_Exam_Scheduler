@@ -30,7 +30,7 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
 
   return <section aria-label={t("Proposal calendar")} className="min-w-0 overflow-hidden rounded-xl border bg-card">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
-      <h2 className="font-semibold">{t("Exam calendar")}</h2>
+      <h2 className="font-medium">{t("Exam calendar")}</h2>
       {visibleDays.length > 0 && <div className="flex items-center gap-2">
         <Button variant="outline" size="icon-sm" aria-label={t("Previous week")} disabled={index === 0} onClick={() => setWeekIndex(index - 1)}><ChevronLeft /></Button>
         <span className="min-w-28 text-center text-sm font-medium">
@@ -44,7 +44,7 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
         <div className="px-2 py-3 text-xs text-muted-foreground">{t("Time")}</div>
         {visibleDays.map((date) => <div key={date} className="border-l px-3 py-2.5">
           <p className="text-xs text-muted-foreground">{format(parseISO(date), "EEE", { locale })}</p>
-          <p className="text-sm font-semibold">{format(parseISO(date), "dd MMM", { locale })}</p>
+          <p className="text-sm font-medium tabular-nums">{format(parseISO(date), "dd MMM", { locale })}</p>
         </div>)}
         {slots.map((slot) => [
           <div key={slot.id} className="px-2 py-3 text-xs font-medium tabular-nums text-muted-foreground">{slot.start}<br />{slot.end}</div>,
@@ -77,16 +77,16 @@ function CalendarExam({ proposal, sitting, onInspect, changed }: {
   const hasIssue = sittingProblems(proposal, sitting).length > 0;
   const labels = sittingRuleLabels(event.sittingRules?.[sitting.number], t);
   return <button type="button" onClick={() => onInspect(event, sitting.number)}
-    className={cn("grid gap-1 rounded-md border border-primary/20 bg-primary/5 p-2 text-left text-xs hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring",
-      changed && "ring-2 ring-blue-500",
-      hasIssue && "border-destructive/40 bg-destructive/5 hover:bg-destructive/10",
+    className={cn("relative grid gap-1 rounded-md border bg-card py-2 pr-2 pl-3 text-left text-xs transition-colors before:absolute before:inset-y-2 before:left-1 before:w-0.5 before:rounded-full before:bg-brand hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+      changed && "ring-2 ring-brand",
+      hasIssue && "border-destructive/40 bg-destructive/5 before:bg-destructive hover:bg-destructive/10",
     )}>
-    <span className="flex items-start gap-1 font-semibold">
+    <span className="flex items-start gap-1 font-medium">
       {hasIssue && <TriangleAlert className="size-3 shrink-0 text-destructive" />}
       {event.title}{event.sittings > 1 ? ` · ${sitting.number}/${event.sittings}` : ""}
     </span>
     <span className="text-muted-foreground">{sittingRoomLabel(proposal, sitting)} · {event.duration} min</span>
     {labels.map((label) => <span key={String(label)} className="font-medium">{label}</span>)}
-    {changed && <span className="font-semibold">{t("Changed")}</span>}
+    {changed && <span className="font-medium">{t("Changed")}</span>}
   </button>;
 }

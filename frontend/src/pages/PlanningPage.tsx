@@ -1,7 +1,7 @@
 import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { CalendarCheck, ListChecks, Plus, SlidersHorizontal, Trash2, Upload, WandSparkles } from "lucide-react";
+import { CalendarCheck, ListChecks, Plus, SlidersHorizontal, Trash2, Upload, CalendarCog } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { AddExamDialog } from "@/features/workspace/AddExamDialog";
@@ -23,7 +23,7 @@ export function PlanningPage() {
   if (!cycle) {
     if (cycles.length) return <Navigate to={`/planning/${cycles.at(-1)!.id}`} replace />;
     return <div className="grid gap-3">
-      <h1 className="text-3xl font-semibold tracking-tight">{t("Planning")}</h1>
+      <h1 className="text-3xl font-medium tracking-tight">{t("Planning")}</h1>
       <Notice>{t("Create a cycle using New Planning Cycle in the sidebar to open its proposal calendar.")}</Notice>
     </div>;
   }
@@ -73,7 +73,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
   return <div className="grid min-w-0 gap-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{t("Planning")}</h1>
+        <h1 className="text-3xl font-medium tracking-tight">{t("Planning")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("Review and adjust the examination schedule for {term}.", { term })}</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -86,7 +86,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
             ? "Import examination rooms before generating a schedule." : "Add eligible exam definitions before generating a schedule."));
           else if (proposal) setPreview({ base: proposal, next });
           else apply(next);
-        }}><WandSparkles /> {t("Generate Schedule")}</Button>
+        }}><CalendarCog /> {t("Generate Schedule")}</Button>
       </div>
     </header>
     {cycle.registrationImport && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -157,7 +157,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         <ProposalCalendar key={proposal.id} proposal={proposal} onInspect={inspect}
           changed={highlight?.id === proposal.id ? highlight.keys : undefined} />
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-4">
-          <div className="flex items-center gap-2"><ListChecks className="size-4 text-primary" /><h2 className="font-semibold">{t("Unscheduled Exams")}</h2></div>
+          <div className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" /><h2 className="font-medium">{t("Unscheduled Exams")}</h2></div>
           {edit && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setDialog("add")}><Plus /> {t("Add exam")}</Button>}
           {unscheduled.length === 0 && <p className="text-sm text-muted-foreground">{t("All included sittings are placed.")}</p>}
           {unscheduled.map((event) => {
@@ -171,7 +171,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
             </button>;
           })}
           {conflicting.length > 0 && <section className="grid gap-2 border-t pt-3" aria-label={t("Sitting conflicts")}>
-            <h3 className="text-sm font-semibold text-destructive">{t("Sitting conflicts")}</h3>
+            <h3 className="text-sm font-medium text-destructive">{t("Sitting conflicts")}</h3>
             {conflicting.map((sitting) => {
               const event = proposal.events.find((item) => item.code === sitting.code);
               if (!event) return null;
@@ -186,13 +186,13 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
           {proposal.events.some((event) => event.excluded) && <details className="text-sm">
             <summary className="cursor-pointer font-medium">{t("Excluded exams")}</summary>
             {proposal.events.filter((event) => event.excluded).map((event) =>
-              <button key={event.code} className="block py-1 text-left text-primary" onClick={() => inspect(event, 1)}>{event.title}</button>,
+              <button key={event.code} className="block py-1 text-left underline underline-offset-4 hover:text-muted-foreground" onClick={() => inspect(event, 1)}>{event.title}</button>,
             )}
           </details>}
         </aside>
       </div>
     </> : <div className="rounded-xl border bg-card p-5">
-      <h2 className="font-semibold">{t("No proposal yet")}</h2>
+      <h2 className="font-medium">{t("No proposal yet")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t("Add the reference exams and rooms, then generate a schedule for this cycle.")}</p>
       <Button asChild variant="outline" className="mt-3"><Link to="/reference-data">{t("Open Reference Data")}</Link></Button>
     </div>}
