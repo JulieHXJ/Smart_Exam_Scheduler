@@ -4,7 +4,7 @@ import { createServer } from "vite";
 
 const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
 after(() => server.close());
-const { generateProposal, proposalAdvisories, sittingProblems, suggestPlacements } = await server.ssrLoadModule("/src/features/workspace/scheduling.ts");
+const { generateProposal, planExamSittings, proposalAdvisories, sittingCapacity, sittingProblems, suggestRoomSittings, suggestPlacements, unscheduledReason } = await server.ssrLoadModule("/src/features/workspace/scheduling.ts");
 const date = "2027-01-21";
 const tomorrow = "2027-01-22";
 const constraints = {
@@ -197,4 +197,182 @@ test("deletes only the selected confirmed schedule and preserves the next versio
     if (descriptor) Object.defineProperty(globalThis, "window", descriptor);
     else delete globalThis.window;
   }
+});
+
+test("uses two approved labs at 08:00 and 10:00 for 127 students across four room sessions", () => {
+  const programming = event("9870010", {
+    title: "Programming 1", programs: ["IIS"], examiner: "Lauterbach", digital: true, students: 127,
+    sittings: 2, labRooms: ["M2.02", "M2.03"],
+  });
+  const labs = [
+    { code: "M2.02", capacity: 33, digital: true },
+    { code: "M2.03", capacity: 31, digital: true },
+    { code: "M2.04", capacity: 200, digital: true },
+  ];
+  const slots = [{ id: "0800", start: "08:00", end: "09:00" }, { id: "1000", start: "10:00", end: "11:00" }];
+  const settings = { ...constraints, slots };
+  const draft = proposal([programming], [], { constraints: settings, rooms: labs });
+  const suggested = suggestRoomSittings(draft, programming, [date]);
+  assert.deepEqual(suggested, [
+    { code: programming.code, number: 1, date, slotId: "0800", room: "M2.03", secondRoom: "M2.02" },
+    { code: programming.code, number: 2, date, slotId: "1000", room: "M2.03", secondRoom: "M2.02" },
+  ]);
+  assert.deepEqual(sittingProblems({ ...draft, sittings: suggested }, suggested[1]), []);
+  const impossible = { ...draft, rooms: [{ ...labs[0], capacity: 32 }, { ...labs[1], capacity: 30 }, labs[2]] };
+  assert.deepEqual(suggestRoomSittings(impossible, programming, [date]), []);
+  assert.match(sittingProblems({ ...impossible, sittings: suggested }, suggested[1]).join(" "), /enough seats/);
+  assert.match(sittingProblems(draft, { ...suggested[0], room: "M2.04", secondRoom: undefined }).join(" "), /allowed/);
+
+  const prior = { ...draft, events: [{ ...programming, sittingRules: { 1: { manual: true } } }], sittings: [suggested[0]] };
+  const regenerated = generateProposal({
+    constraints: settings, proposals: [prior], registrations: { [programming.code]: 127 }, revision: 1,
+  }, {
+    exams: [{ code: programming.code, title: programming.title, program: "IIS", semester: "1",
+      format: "digital", requirement: "Mandatory", examiner: programming.examiner, duration: 60 }],
+    rooms: labs, history: [], mappings: [],
+  }, 0, prior);
+  assert.deepEqual(regenerated.sittings, suggested);
+});
+
+test("supports uneven lab attendance across sittings and checks same-day spacing", () => {
+  const exam = event("P1", { digital: true, students: 127, sittings: 3, labRooms: ["M2.02", "M2.03"] });
+  const labs = [{ code: "M2.02", capacity: 30, digital: true }, { code: "M2.03", capacity: 25, digital: true }];
+  const settings = { ...constraints, slots: [
+    { id: "early", start: "08:00", end: "09:00" },
+    { id: "too-close", start: "09:00", end: "10:00" },
+    { id: "mid", start: "10:00", end: "11:00" },
+    { id: "late", start: "12:00", end: "13:00" },
+  ], blocks: [
+    { date, slotId: "early", kind: "room", target: "M2.03" },
+    { date, slotId: "too-close", kind: "date", target: "" },
+  ] };
+  const draft = proposal([exam], [], { constraints: settings, rooms: labs });
+  const assigned = suggestRoomSittings(draft, exam, [date]);
+  assert.deepEqual(assigned.map(({ slotId }) => slotId), ["early", "mid", "late"]);
+  assert.equal(assigned[0].secondRoom, undefined);
+  assert.deepEqual(assigned.map((item) => sittingProblems({ ...draft, sittings: assigned }, item)), [[], [], []]);
+  assert.match(sittingProblems({ ...draft, sittings: assigned }, { ...assigned[1], slotId: "too-close" }).join(" "), /at least 15 minutes/);
+  assert.match(sittingProblems({ ...draft, sittings: assigned }, { ...assigned[1], date: tomorrow }).join(" "), /same day/);
+});
+
+test("uses all three labs before adding sittings for any digital exam", () => {
+  const ordinaryDigital = event("9872050", { digital: true, students: 82, sittings: 1 });
+  const labs = [
+    { code: "M2.02", capacity: 20, digital: true },
+    { code: "M2.03", capacity: 32, digital: true },
+    { code: "J2.01", capacity: 30, digital: true },
+  ];
+  const settings = { ...constraints, slots: [
+    { id: "0800", start: "08:00", end: "09:00" },
+    { id: "1000", start: "10:00", end: "11:00" },
+  ] };
+  const draft = proposal([ordinaryDigital], [], { constraints: settings, rooms: labs });
+  const oneSitting = planExamSittings(draft, ordinaryDigital, [date]);
+  assert.equal(oneSitting.length, 1);
+  assert.equal(sittingCapacity(draft, oneSitting[0]), 82);
+  assert.equal(oneSitting[0].thirdRoom, "M2.03");
+  const fewerRooms = planExamSittings(draft, { ...ordinaryDigital, students: 50 }, [date]);
+  assert.equal(fewerRooms.length, 1);
+  assert.equal(fewerRooms[0].thirdRoom, undefined);
+
+  const generated = generateProposal({
+    constraints: settings, proposals: [], registrations: { [ordinaryDigital.code]: 127 }, revision: 1,
+  }, {
+    exams: [{ code: ordinaryDigital.code, title: "Programming of Enterprise Systems", program: "IIS",
+      semester: "3", format: "digital", requirement: "Mandatory", examiner: "Lauterbach", duration: 60 }],
+    rooms: labs, history: [], mappings: [],
+  }, 0);
+  assert.equal(generated.events[0].sittings, 2);
+  assert.deepEqual(generated.sittings.map((item) => item.slotId), ["0800", "1000"]);
+  assert.deepEqual(generated.sittings.map((item) => sittingCapacity(generated, item)), [82, 62]);
+  assert.deepEqual(generated.sittings.flatMap((item) => sittingProblems(generated, item)), []);
+  assert.equal(unscheduledReason(draft, { ...ordinaryDigital, students: 165 }), "Too few lab seats across the available slots.");
+  assert.equal(unscheduledReason(draft, { ...ordinaryDigital, digital: false }), "No eligible rooms for a written exam.");
+});
+
+test("allocates standard rooms in parallel and adds sittings when capacity requires them", () => {
+  const writtenRooms = [
+    { code: "M1.01", capacity: 45, digital: false },
+    { code: "M1.02", capacity: 45, digital: false },
+    { code: "B2.14", capacity: 80, digital: false },
+    { code: "M2.03", capacity: 200, digital: true },
+  ];
+  const cases = [
+    { code: "9870050", title: "BAFA", students: 134, expected: 1, expectedRooms: [3] },
+    { code: "3975340", title: "Finanzwirtschaft", students: 133, allowedRooms: ["M1.01", "M1.02"], expected: 2 },
+    { code: "3975510", title: "Produktion und Logistik", students: 70, expected: 1, expectedRooms: [1] },
+  ];
+  for (const { code, title, students, allowedRooms, expected, expectedRooms } of cases) {
+    const written = event(code, { students, allowedRooms });
+    const assignments = planExamSittings(proposal([written], [], { rooms: writtenRooms }), written, [date]);
+    const draft = proposal([{ ...written, roomBatching: true, sittings: assignments.length }], assignments, { rooms: writtenRooms });
+    assert.equal(assignments.length, expected, title);
+    if (expectedRooms) {
+      assert.deepEqual(assignments.map((item) => [item.room, item.secondRoom, item.thirdRoom].filter(Boolean).length), expectedRooms);
+    }
+    assert(assignments.reduce((sum, item) => sum + sittingCapacity(draft, item), 0) >= students, title);
+    assert.deepEqual(assignments.flatMap((item) => sittingProblems(draft, item)), [], title);
+  }
+
+  const generated = generateProposal({
+    constraints, proposals: [], registrations: { "9870050": 134 }, revision: 1,
+  }, {
+    exams: [{ code: "9870050", title: "BAFA", program: "IIS",
+      semester: "1", format: "written", requirement: "Mandatory", examiner: "Mayer", duration: 60 }],
+    rooms: writtenRooms, history: [], mappings: [],
+  }, 0);
+  assert.equal(generated.events[0].sittings, 1);
+  assert.equal(generated.events[0].roomBatching, true);
+  assert.equal(sittingCapacity(generated, generated.sittings[0]), 170);
+  assert.deepEqual(sittingProblems(generated, generated.sittings[0]), []);
+});
+
+test("identifies a historical co-registration as the source of H20", () => {
+  const historical = proposal([event("A"), event("B")], [placement("B", "M1.02")], {
+    registrationConflicts: { A: ["B"] },
+    registrationSource: { historical: true },
+  });
+  assert.match(sittingProblems(historical, placement("A")).join(" "), /H20.*historical registration file/);
+});
+
+test("keeps ignored shared exams out of new drafts and adds missing registered exams with their count", () => {
+  const definition = (code) => ({
+    code, title: code, program: "IN", spo: "2024", semester: "2",
+    format: "written", requirement: "Mandatory", examiner: "Mayer", duration: 60,
+  });
+  const reference = {
+    exams: [definition("A"), definition("B")], mappings: [{ code: "A", sharedCode: "B" }], rooms, history: [],
+  };
+  const cycle = {
+    constraints, proposals: [], registrations: { A: 10, B: 5, MISSING: 25 }, revision: 1,
+    registrationDecisions: {
+      B: { included: false },
+      MISSING: { included: true, exam: { title: "Missing exam", digital: false, duration: 60 } },
+    },
+  };
+  const generated = generateProposal(cycle, reference, 0);
+  assert.equal(generated.events.find(({ code }) => code === "B").excluded, true);
+  assert.equal(generated.sittings.some(({ code }) => code === "B"), false);
+  assert.equal(generated.events.find(({ code }) => code === "MISSING").students, 25);
+  assert.equal(generated.sittings.some(({ code }) => code === "MISSING"), true);
+  const updated = generateProposal({
+    ...cycle, registrationDecisions: { ...cycle.registrationDecisions, B: { included: true } },
+    registrations: { ...cycle.registrations, MISSING: 30 },
+  }, reference, 0, generated);
+  assert.equal(updated.events.find(({ code }) => code === "B").excluded, false);
+  assert.equal(updated.events.find(({ code }) => code === "MISSING").students, 30);
+});
+
+test("identifies only explicit BZV audit rows as prerequisite registrations", async () => {
+  const { knownPrerequisiteCodes } = await server.ssrLoadModule("/src/features/workspace/registration-review.ts");
+  const prefix = "IIS SPO 2024, p. 1 · ";
+  assert.deepEqual([...knownPrerequisiteCodes([
+    { kind: "exams", audit: {
+      prerequisites: [prefix + "9872040 · Practice · BZV linked as a prerequisite"],
+      review: [prefix + "9872030 · Database Systems · no unique numbered BZV matching practice"],
+    } },
+    { kind: "exams", undone: true, audit: {
+      prerequisites: [prefix + "1234567 · Practice · BZV linked as a prerequisite"],
+    } },
+  ])], ["9872040"]);
 });

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDemo } from "@/lib/demo";
 import { exams, rooms } from "@/features/planning/mock-data";
-import { nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceData, type Term } from "./model";
+import { nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceData, type RegistrationDecision, type Term } from "./model";
 import { generateProposal, getPendingEvents, sittingProblems } from "./scheduling";
 
 const sampleData: ReferenceData = {
@@ -44,6 +44,7 @@ type WorkspaceStore = {
   undoReferenceImport: (id: string) => void;
   undoRegistrationImport: (cycleId: string) => void;
   editReference: (previous: EditableReference, updated: EditableReference) => string | undefined;
+  setRegistrationDecision: (cycleId: string, code: string, decision: RegistrationDecision) => void;
   updateConstraints: (cycleId: string, constraints: Constraints) => void;
   acceptProposal: (cycleId: string, proposal: Proposal, base?: Proposal) => boolean;
   saveProposal: (cycleId: string, proposal: Proposal) => void;
@@ -78,9 +79,10 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
             ...cycle, revision: cycle.revision + 1,
             registrationImport: {
               file, previous: cycle.registrations, previousConflicts: cycle.registrationConflicts,
-              previousSource: cycle.registrationSource,
+              previousSource: cycle.registrationSource, previousDetails: cycle.registrationDetails,
             },
             registrationConflicts: batch.conflictPairs,
+            registrationDetails: Object.fromEntries(batch.rows.flatMap(({ code, details }) => details ? [[code, details]] : [])),
             registrationSource: { historical: Boolean(batch.historical), term: batch.sourceTerm ?? undefined },
             registrations: Object.fromEntries(batch.rows.map(({ code, students }) => [code, students])),
           }));
@@ -122,7 +124,7 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
     },
     undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
       ...cycle, registrations: cycle.registrationImport.previous, registrationConflicts: cycle.registrationImport.previousConflicts,
-      registrationSource: cycle.registrationImport.previousSource,
+      registrationSource: cycle.registrationImport.previousSource, registrationDetails: cycle.registrationImport.previousDetails,
       registrationImport: undefined,
       revision: cycle.revision + 1,
     } : cycle),
@@ -151,6 +153,10 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
       set({ reference: { ...reference, [kind]: edited }, referenceRevision: referenceRevision + 1, referenceImportUndo: undefined });
       return undefined;
     },
+    setRegistrationDecision: (id, code, decision) => updateCycle(id, (cycle) => ({
+      ...cycle, revision: cycle.revision + 1,
+      registrationDecisions: { ...cycle.registrationDecisions, [code]: decision },
+    })),
     updateConstraints: (id, constraints) => updateCycle(id, (cycle) => ({
       ...cycle, constraints, revision: cycle.revision + 1,
     })),

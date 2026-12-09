@@ -1,6 +1,7 @@
 """Small, single-process email OTP MVP. Use shared persistent storage for production."""
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import smtplib
@@ -10,6 +11,9 @@ import threading
 import time
 from collections import defaultdict, deque
 from email.message import EmailMessage
+from html import escape
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from fastapi import Cookie, Depends, HTTPException
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I
@@ -42,16 +46,51 @@ def digest(value):
 def generate_code():
     return "".join(secrets.choice(ALPHABET) for _ in range(6))
 
+def _send_brevo(email, subject, body):
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    sender = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+    if not api_key or not sender:
+        raise RuntimeError("Brevo requires BREVO_API_KEY and BREVO_SENDER_EMAIL")
+    html_body = escape(body).replace("\n", "<br>")
+    payload = {
+        "sender": {"email": sender, "name": "Smart Exam"},
+        "to": [{"email": email}],
+        "subject": subject,
+        "textContent": body,
+        "htmlContent": f"<p>{html_body}</p>",
+    }
+    request = Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode(),
+        headers={"api-key": api_key, "Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=10) as response:
+            if response.status != 201:
+                raise RuntimeError(f"Brevo rejected the sign-in email (HTTP {response.status})")
+    except HTTPError as error:
+        raise RuntimeError(f"Brevo rejected the sign-in email (HTTP {error.code})") from None
+    except OSError:
+        raise RuntimeError("Could not reach Brevo to send the sign-in email") from None
+
 def send_code(email, code):
-    """SMTP: use Mailpit locally, authenticated TLS SMTP for real delivery."""
+    subject = "Smart Exam sign-in code"
+    body = f"Your sign-in code is: {code}\nIt expires in 5 minutes.\n"
+    transport = os.getenv("EMAIL_TRANSPORT", "smtp").strip().lower()
+    if transport == "brevo":
+        _send_brevo(email, subject, body)
+        return
+    if transport != "smtp":
+        raise RuntimeError("EMAIL_TRANSPORT must be smtp or brevo")
     host = os.getenv("SMTP_HOST", "localhost")
     port = int(os.getenv("SMTP_PORT", "1025"))
     sender = os.getenv("SMTP_FROM", "Smart Exam <login@example.invalid>")
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = email
-    msg["Subject"] = "Smart Exam sign-in code"
-    msg.set_content(f"Your sign-in code is: {code}\nIt expires in 5 minutes.\n")
+    msg["Subject"] = subject
+    msg.set_content(body)
     with smtplib.SMTP(host, port, timeout=10) as smtp:
         if os.getenv("SMTP_STARTTLS", "false").lower() == "true":
             smtp.starttls(context=ssl.create_default_context())
@@ -77,7 +116,7 @@ def request_code(email, ip):
         if normalized not in allowed_accounts():
             return  # generic response, do not reveal whitelist
         code = generate_code()
-        # Don't persist a challenge unless the email is accepted by SMTP.
+        # Don't persist a challenge unless the email is accepted by the email provider.
         send_code(normalized, code)
         _challenges[normalized] = {
             "digest": digest(normalized + ":" + code),

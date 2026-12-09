@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,14 +9,15 @@ import type { ExamEvent, Proposal } from "./model";
 export function AddExamDialog({ proposal, onAdd, onClose }: {
   proposal: Proposal; onAdd: (event: ExamEvent) => void; onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [duration, setDuration] = useState("90");
   const [error, setError] = useState("");
   return <Dialog open onOpenChange={onClose}>
     <DialogContent>
-      <DialogHeader><DialogTitle>Add Exam</DialogTitle>
-        <DialogDescription>Add an exam to this cycle. You can assign it from Unscheduled Exams.</DialogDescription>
+      <DialogHeader><DialogTitle>{t("Add Exam")}</DialogTitle>
+        <DialogDescription>{t("Add an exam to this cycle. You can assign it from Unscheduled Exams.")}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-3" onSubmit={(e) => {
         e.preventDefault();
@@ -27,12 +29,12 @@ export function AddExamDialog({ proposal, onAdd, onClose }: {
           students: null, countSource: "Pending", digital: false, sittings: 1, excluded: false, manual: true,
         });
       }}>
-        <Field label="Exam code"><Input required value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-        <Field label="Exam title"><Input required value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-        <Field label="Duration (minutes)"><Input type="number" required min="1" max="1440" value={duration}
+        <Field label={t("Exam code")}><Input required value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+        <Field label={t("Exam title")}><Input required value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+        <Field label={t("Duration (minutes)")}><Input type="number" required min="1" max="1440" value={duration}
           onChange={(e) => setDuration(e.target.value)} /></Field>
-        {error && <Notice error>{error}</Notice>}
-        <DialogFooter><Button type="submit">Add exam</Button></DialogFooter>
+        {error && <Notice error>{t(error)}</Notice>}
+        <DialogFooter><Button type="submit">{t("Add exam")}</Button></DialogFooter>
       </form>
     </DialogContent>
   </Dialog>;

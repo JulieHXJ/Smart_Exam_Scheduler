@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, X } from "lucide-react";
@@ -14,40 +15,42 @@ import { constraintsError, dailyProgrammeTarget, examDates, periodError } from "
 import { useWorkspace } from "./store";
 
 function PeriodFields({ periods, onChange }: { periods: Period[]; onChange: (periods: Period[]) => void }) {
+  const { t } = useI18n();
   return <fieldset className="grid gap-3">
-    <legend className="mb-2 text-sm font-semibold">Examination dates</legend>
+    <legend className="mb-2 text-sm font-semibold">{t("Examination dates")}</legend>
     {periods.map((period, index) => (
       <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2" key={index}>
-        <Field label={`Period ${index + 1} start`}><Input type="date" value={period.start} onChange={(e) =>
+        <Field label={t("Period {number} start", { number: index + 1 })}><Input type="date" value={period.start} onChange={(e) =>
           onChange(periods.map((item, i) => i === index ? { ...item, start: e.target.value } : item))} /></Field>
-        <Field label={`Period ${index + 1} end`}><Input type="date" min={period.start} value={period.end} onChange={(e) =>
+        <Field label={t("Period {number} end", { number: index + 1 })}><Input type="date" min={period.start} value={period.end} onChange={(e) =>
           onChange(periods.map((item, i) => i === index ? { ...item, end: e.target.value } : item))} /></Field>
-        <Button type="button" variant="ghost" size="icon" disabled={periods.length === 1} aria-label={`Remove period ${index + 1}`}
+        <Button type="button" variant="ghost" size="icon" disabled={periods.length === 1} aria-label={t("Remove period {number}", { number: index + 1 })}
           onClick={() => onChange(periods.filter((_, i) => index !== i))}><X /></Button>
       </div>
     ))}
     <Button type="button" variant="outline" size="sm" className="justify-self-start"
-      onClick={() => onChange([...periods, { start: "", end: "" }])}><Plus /> Add period</Button>
+      onClick={() => onChange([...periods, { start: "", end: "" }])}><Plus /> {t("Add period")}</Button>
   </fieldset>;
 }
 
 function SlotFields({ slots, onChange }: { slots: Constraints["slots"]; onChange: (slots: Constraints["slots"]) => void }) {
+  const { t } = useI18n();
   return <fieldset className="grid gap-3">
-    <legend className="mb-2 text-sm font-semibold">Default daily slots</legend>
+    <legend className="mb-2 text-sm font-semibold">{t("Default daily slots")}</legend>
     {slots.map((slot, index) => (
       <div key={slot.id} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-        <Field label={`Slot ${index + 1} start`}><Input type="time" value={slot.start} onChange={(e) =>
+        <Field label={t("Slot {number} start", { number: index + 1 })}><Input type="time" value={slot.start} onChange={(e) =>
           onChange(slots.map((item) => item.id === slot.id ? { ...item, start: e.target.value } : item))} /></Field>
-        <Field label={`Slot ${index + 1} end`}><Input type="time" value={slot.end} onChange={(e) =>
+        <Field label={t("Slot {number} end", { number: index + 1 })}><Input type="time" value={slot.end} onChange={(e) =>
           onChange(slots.map((item) => item.id === slot.id ? { ...item, end: e.target.value } : item))} /></Field>
-        <Button type="button" variant="ghost" size="icon" aria-label={`Remove slot ${index + 1}`}
+        <Button type="button" variant="ghost" size="icon" aria-label={t("Remove slot {number}", { number: index + 1 })}
           onClick={() => onChange(slots.filter((item) => item.id !== slot.id))}><X /></Button>
       </div>
     ))}
     <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => {
       const start = slots.at(-1)?.end || "08:00";
       onChange([...slots, createSlot(start, toTime(toMinutes(start) + 120))]);
-    }}><Plus /> Add time slot</Button>
+    }}><Plus /> {t("Add time slot")}</Button>
   </fieldset>;
 }
 
@@ -56,6 +59,7 @@ export function CreateCycleDialog({ open, onClose }: { open: boolean; onClose: (
 }
 
 function CreateCycleForm({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const now = new Date();
   const [term, setTerm] = useState<Term>(isDemo || now.getMonth() >= 9 || now.getMonth() <= 2 ? "WS" : "SS");
   const [year, setYear] = useState(String(isDemo ? 2026 : now.getFullYear() - Number(now.getMonth() <= 2)));
@@ -81,8 +85,8 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
   };
   return <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
     <DialogHeader>
-      <DialogTitle>New Planning Cycle</DialogTitle>
-      <DialogDescription>{step === 1 ? "Step 1 of 2 · Semester and examination periods" : "Step 2 of 2 · Default daily slots"}</DialogDescription>
+      <DialogTitle>{t("New Planning Cycle")}</DialogTitle>
+      <DialogDescription>{step === 1 ? t("Step 1 of 2 · Semester and examination periods") : t("Step 2 of 2 · Default daily slots")}</DialogDescription>
     </DialogHeader>
     <form className="grid gap-4" onSubmit={(e) => {
       e.preventDefault();
@@ -99,26 +103,27 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
     }}>
       {step === 1 ? <>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Semester"><Select value={term} onChange={(e) => setTerm(e.target.value as Term)}>
-            <option value="WS">Winter (WS)</option><option value="SS">Summer (SS)</option>
+          <Field label={t("Semester")}><Select value={term} onChange={(e) => setTerm(e.target.value as Term)}>
+            <option value="WS">{t("Winter (WS)")}</option><option value="SS">{t("Summer (SS)")}</option>
           </Select></Field>
-          <Field label={term === "WS" ? "Academic year start" : "Summer semester year"}>
+          <Field label={term === "WS" ? t("Academic year start") : t("Summer semester year")}>
             <Input type="number" min="1900" max="9998" value={year} onChange={(e) => setYear(e.target.value)} />
           </Field>
         </div>
         <PeriodFields periods={constraints.periods} onChange={(periods) => setConstraints({ ...constraints, periods })} />
       </> : <SlotFields slots={constraints.slots} onChange={(slots) => setConstraints({ ...constraints, slots })} />}
-      {duplicate && <Notice>A planning cycle already exists for {termLabel(duplicate.term, duplicate.year)}.</Notice>}
-      {error && <Notice error>{error}</Notice>}
+      {duplicate && <Notice>{t("A planning cycle already exists for {term}.", { term: termLabel(duplicate.term, duplicate.year) })}</Notice>}
+      {error && <Notice error>{t(error)}</Notice>}
       <DialogFooter>
-        {step === 2 && <Button type="button" variant="outline" onClick={() => { setError(""); setStep(1); }}>Back</Button>}
-        <Button type="submit">{duplicate ? "Open existing cycle" : step === 1 ? "Continue" : "Create planning cycle"}</Button>
+        {step === 2 && <Button type="button" variant="outline" onClick={() => { setError(""); setStep(1); }}>{t("Back")}</Button>}
+        <Button type="submit">{duplicate ? t("Open existing cycle") : step === 1 ? t("Continue") : t("Create planning cycle")}</Button>
       </DialogFooter>
     </form>
   </DialogContent>;
 }
 
 export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: () => void }) {
+  const { language, t } = useI18n();
   const [config, setConfig] = useState(cycle.constraints);
   const update = useWorkspace((state) => state.updateConstraints);
   const reference = useWorkspace((state) => state.reference);
@@ -133,78 +138,78 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
 
   return <Dialog open onOpenChange={onClose}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>Edit Constraints</DialogTitle>
-        <DialogDescription>{termLabel(cycle.term, cycle.year)} · Changes take effect in the next proposal.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{t("Edit Constraints")}</DialogTitle>
+        <DialogDescription>{termLabel(cycle.term, cycle.year)} · {t("Changes take effect in the next proposal.")}</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={(e) => {
         e.preventDefault();
         if (!issue && !invalidBlocks) { update(cycle.id, config); onClose(); }
       }}>
         <PeriodFields periods={config.periods} onChange={(periods) => setConfig({ ...config, periods })} />
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2 text-sm font-semibold">Available weekdays</legend>
+          <legend className="mb-2 text-sm font-semibold">{t("Available weekdays")}</legend>
           {WEEKDAY_OPTIONS.map(({ value, label }) => <label key={value} className="flex gap-1 rounded-md border px-2 py-1 text-sm">
             <input type="checkbox" checked={config.weekdays.includes(value)} onChange={(e) => setConfig({
               ...config, weekdays: e.target.checked ? [...config.weekdays, value] : config.weekdays.filter((day) => day !== value),
-            })} />{label}
+            })} />{t(label)}
           </label>)}
         </fieldset>
         <SlotFields slots={config.slots} onChange={(slots) => setConfig({ ...config, slots })} />
         <fieldset className="grid gap-1">
-          <Field label="Daily exam target per programme (S05)">
+          <Field label={t("Daily exam target per programme (S05)")}>
             <Input className="max-w-28" type="number" min="1" step="1" value={dailyProgrammeTarget(config) || ""}
               onChange={(e) => setConfig({ ...config, dailyProgrammeTarget: Number(e.target.value) })} />
           </Field>
-          <p className="text-sm text-muted-foreground">Generation tries to stay at or below this target. Exceeding it raises a warning.</p>
+          <p className="text-sm text-muted-foreground">{t("Generation tries to stay at or below this target. Exceeding it raises a warning.")}</p>
         </fieldset>
         <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-semibold">Holidays, reservations and availability exceptions</legend>
+          <legend className="mb-2 text-sm font-semibold">{t("Holidays, reservations and availability exceptions")}</legend>
           {config.blocks.map((block, index) => {
             const edit = (patch: Partial<typeof block>) => setConfig({
               ...config, blocks: config.blocks.map((item) => block.id === item.id ? { ...item, ...patch } : item),
             });
             return <div key={block.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-              <Field label="Applies to"><Select value={block.kind} onChange={(e) => edit({ kind: e.target.value as typeof block.kind, target: "" })}>
-                <option value="date">All resources</option><option value="room">Room reservation / unavailability</option><option value="examiner">An examiner</option>
+              <Field label={t("Applies to")}><Select value={block.kind} onChange={(e) => edit({ kind: e.target.value as typeof block.kind, target: "" })}>
+                <option value="date">{t("All resources")}</option><option value="room">{t("Room reservation / unavailability")}</option><option value="examiner">{t("An examiner")}</option>
               </Select></Field>
-              <Field label="Date"><Input type="date" value={block.date} onChange={(e) => edit({ date: e.target.value })} /></Field>
-              <Field label="Time slot"><Select value={block.slotId} onChange={(e) => edit({ slotId: e.target.value })}>
-                <option value="">All day</option>{config.slots.map((slot) => <option value={slot.id} key={slot.id}>{slot.start}–{slot.end}</option>)}
+              <Field label={t("Date")}><Input type="date" value={block.date} onChange={(e) => edit({ date: e.target.value })} /></Field>
+              <Field label={t("Time slot")}><Select value={block.slotId} onChange={(e) => edit({ slotId: e.target.value })}>
+                <option value="">{t("All day")}</option>{config.slots.map((slot) => <option value={slot.id} key={slot.id}>{slot.start}–{slot.end}</option>)}
               </Select></Field>
-              {block.kind === "room" && <Field label="Reserved or unavailable room"><Select value={block.target} onChange={(e) => edit({ target: e.target.value })}>
-                <option value="">Choose room</option>{reference.rooms.map((room) => <option key={room.code} value={room.code}>{room.name}</option>)}
+              {block.kind === "room" && <Field label={t("Reserved or unavailable room")}><Select value={block.target} onChange={(e) => edit({ target: e.target.value })}>
+                <option value="">{t("Choose room")}</option>{reference.rooms.map((room) => <option key={room.code} value={room.code}>{room.name}</option>)}
               </Select></Field>}
-              {block.kind === "room" && <Field label="Reservation reason (optional)">
-                <Input value={block.reason ?? ""} placeholder="External exam or event" onChange={(e) => edit({ reason: e.target.value })} />
+              {block.kind === "room" && <Field label={t("Reservation reason (optional)")}>
+                <Input value={block.reason ?? ""} placeholder={t("External exam or event")} onChange={(e) => edit({ reason: e.target.value })} />
               </Field>}
-              {block.kind === "examiner" && <Field label="Unavailable examiner"><Input list={`examiners-${block.id}`} value={block.target} onChange={(e) => edit({ target: e.target.value })} />
+              {block.kind === "examiner" && <Field label={t("Unavailable examiner")}><Input list={`examiners-${block.id}`} value={block.target} onChange={(e) => edit({ target: e.target.value })} />
                 <datalist id={`examiners-${block.id}`}>{examinerNames.map((name) => <option key={name} value={name} />)}</datalist>
               </Field>}
               <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setConfig({
                 ...config, blocks: config.blocks.filter((item) => item.id !== block.id),
-              })}>Remove exception {index + 1}</Button>
+              })}>{t("Remove exception")} {index + 1}</Button>
             </div>;
           })}
           <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={!dates.length}
             onClick={() => setConfig({ ...config, blocks: [...config.blocks, {
               id: crypto.randomUUID(), date: dates[0], kind: "date", slotId: "", target: "",
-            }] })}><Plus /> Add exception</Button>
+            }] })}><Plus /> {t("Add exception")}</Button>
         </fieldset>
         <details className="rounded-md border p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Preview examination dates and slots</summary>
+          <summary className="cursor-pointer font-medium">{t("Preview examination dates and slots")}</summary>
           <ul className="mt-2 grid max-h-40 gap-1 overflow-y-auto text-muted-foreground">
             {dates.map((date) => {
               const available = config.slots.filter((slot) => !config.blocks.some((block) =>
                 block.date === date && block.kind === "date" && (!block.slotId || block.slotId === slot.id),
               ));
-              return <li key={date}>{formatDisplayDateWithWeekday(date)} · {
-                available.map((slot) => `${slot.start}–${slot.end}`).join(", ") || "Unavailable"
+              return <li key={date}>{formatDisplayDateWithWeekday(date, language)} · {
+                available.map((slot) => `${slot.start}–${slot.end}`).join(", ") || t("Unavailable")
               }</li>;
             })}
           </ul>
         </details>
-        {issue && <Notice error>{issue}</Notice>}
-        {invalidBlocks && <Notice error>Each exception needs a valid date, slot and target.</Notice>}
-        <DialogFooter><Button type="submit" disabled={!!issue || invalidBlocks}>Save constraints</Button></DialogFooter>
+        {issue && <Notice error>{t(issue)}</Notice>}
+        {invalidBlocks && <Notice error>{t("Each exception needs a valid date, slot and target.")}</Notice>}
+        <DialogFooter><Button type="submit" disabled={!!issue || invalidBlocks}>{t("Save constraints")}</Button></DialogFooter>
       </form>
     </DialogContent>
   </Dialog>;

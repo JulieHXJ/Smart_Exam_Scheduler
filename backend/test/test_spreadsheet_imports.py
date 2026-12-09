@@ -53,10 +53,11 @@ def test_mapping_preview_reads_spo_and_deduplicates_workbook_sheets():
 
 
 def test_registration_preview_counts_unique_students_and_checks_term():
-    header = ["psem", "Matrikelnummer", "pnr", "nachname"]
+    header = ["psem", "Matrikelnummer", "pnr", "nachname", "pltxt1", "stg"]
     workbook = workbook_file(
-        ("Anmeldungen 1_ANONYM", [header, ["20252", "A1", 3975460, "Example"],
-                                ["20252", "A1", 3977300, "Example"], ["20252", "A2", 3977300, "Other"],
+        ("Anmeldungen 1_ANONYM", [header, ["20252", "A1", 3975460, "Example", "Customizing", "WI "],
+                                ["20252", "A1", 3977300, "Example", "Business Systems", "WI"],
+                                ["20252", "A2", 3977300, "Other", "Business Systems", "BI"],
                                 ["20252", "A2", 4000000, "Other"]]),
         ("Duplicate export", [header, ["20252", "A2", 3977300, "Other"]]),
     )
@@ -70,7 +71,12 @@ def test_registration_preview_counts_unique_students_and_checks_term():
     finally:
         app.dependency_overrides.pop(require_admin)
     assert result.status_code == 200
-    assert result.json()["rows"] == [{"code": "3977300", "students": 2}, {"code": "4000000", "students": 1}]
+    assert result.json()["rows"] == [
+        {"code": "3977300", "students": 2, "details": {
+            "titles": ["Business Systems", "Customizing"], "programmes": ["BI", "WI"],
+        }},
+        {"code": "4000000", "students": 1},
+    ]
     assert result.json()["conflictPairs"] == [["3975460", "3977300"], ["3977300", "4000000"]]
     assert all(value not in result.text for value in ("A1", "A2", "Example", "Other"))
     assert wrong_term.status_code == 422

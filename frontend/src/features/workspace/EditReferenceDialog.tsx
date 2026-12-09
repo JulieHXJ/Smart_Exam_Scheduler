@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,6 +8,7 @@ import type { EditableReference } from "./model";
 import { useWorkspace } from "./store";
 
 export function EditReferenceDialog({ entry, onClose }: { entry: EditableReference; onClose: () => void }) {
+  const { t } = useI18n();
   const [row, setRow] = useState(entry.row);
   const [error, setError] = useState("");
   const save = useWorkspace((state) => state.editReference);
@@ -21,8 +23,8 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
   return <Dialog open onOpenChange={onClose}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
-        <DialogTitle>Edit reference data</DialogTitle>
-        <DialogDescription>Changes apply to reference data in this browser. Generate a new proposal to use the updated values.</DialogDescription>
+        <DialogTitle>{t("Edit reference data")}</DialogTitle>
+        <DialogDescription>{t("Changes apply to reference data in this browser. Generate a new proposal to use the updated values.")}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-4" onSubmit={(event) => {
         event.preventDefault();
@@ -46,52 +48,52 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
       }}>
         {"program" in row ? <>
           <div className="grid grid-cols-2 gap-3">
-            {input("Exam number", row.code, (code) => setRow({ ...row, code }), { required: true })}
-            {input("Programme code", row.program, (program) => setRow({ ...row, program }), { required: true })}
+            {input(t("Exam number"), row.code, (code) => setRow({ ...row, code }), { required: true })}
+            {input(t("Programme code"), row.program, (program) => setRow({ ...row, program }), { required: true })}
           </div>
-          {input("Exam title", row.title, (title) => setRow({ ...row, title }), { required: true })}
+          {input(t("Exam title"), row.title, (title) => setRow({ ...row, title }), { required: true })}
           <div className="grid grid-cols-2 gap-3">
-            {input("SPO version", row.spo, (spo) => setRow({ ...row, spo }), { required: true })}
-            {input("Recommended semester", row.semester, (semester) => setRow({ ...row, semester }))}
-            {input("Requirement", row.requirement, (requirement) => setRow({ ...row, requirement }))}
-            {input("Duration (minutes)", row.duration, (value) => setRow({ ...row, duration: Number(value) }), { type: "number", min: 0, required: true })}
+            {input(t("SPO version"), row.spo, (spo) => setRow({ ...row, spo }), { required: true })}
+            {input(t("Recommended semester"), row.semester, (semester) => setRow({ ...row, semester }))}
+            {input(t("Requirement"), row.requirement, (requirement) => setRow({ ...row, requirement }))}
+            {input(t("Duration (minutes)"), row.duration, (value) => setRow({ ...row, duration: Number(value) }), { type: "number", min: 0, required: true })}
           </div>
-          <Field label="Examination type"><Select value={row.format} onChange={(event) => setRow({ ...row, format: event.target.value as typeof row.format })}>
-            <option value="written">Written</option><option value="digital">Digital</option><option value="other">Other</option>
+          <Field label={t("Examination type")}><Select value={row.format} onChange={(event) => setRow({ ...row, format: event.target.value as typeof row.format })}>
+            <option value="written">{t("Written")}</option><option value="digital">{t("Digital")}</option><option value="other">{t("Other")}</option>
           </Select></Field>
-          {input("First examiner", row.examiner, (examiner) => setRow({ ...row, examiner }))}
-          {input("Second examiner", row.secondExaminer, (secondExaminer) => setRow({ ...row, secondExaminer }))}
+          {input(t("First examiner"), row.examiner, (examiner) => setRow({ ...row, examiner }))}
+          {input(t("Second examiner"), row.secondExaminer, (secondExaminer) => setRow({ ...row, secondExaminer }))}
         </> : "capacity" in row ? <>
-          {input("Room code", row.code, (code) => setRow({ ...row, code }), { required: true })}
-          {input("Room name", row.name, (name) => setRow({ ...row, name }), { required: true })}
-          {input("Default capacity", row.capacity, (value) => setRow({ ...row, capacity: Number(value) }), { type: "number", min: 1, required: true })}
-          {input("Equipment or room type", row.equipment, (equipment) => setRow({ ...row, equipment }))}
+          {input(t("Room code"), row.code, (code) => setRow({ ...row, code }), { required: true })}
+          {input(t("Room name"), row.name, (name) => setRow({ ...row, name }), { required: true })}
+          {input(t("Default capacity"), row.capacity, (value) => setRow({ ...row, capacity: Number(value) }), { type: "number", min: 1, required: true })}
+          {input(t("Equipment or room type"), row.equipment, (equipment) => setRow({ ...row, equipment }))}
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.digital}
-            onChange={(event) => setRow({ ...row, digital: event.target.checked })} />Digital room</label>
+            onChange={(event) => setRow({ ...row, digital: event.target.checked })} />{t("Digital room")}</label>
         </> : "sharedCode" in row ? <>
-          {input("Original exam number", row.code, (code) => setRow({ ...row, code }), { required: true })}
-          {input("Shared exam number", row.sharedCode, (sharedCode) => setRow({ ...row, sharedCode }), { required: true })}
+          {input(t("Original exam number"), row.code, (code) => setRow({ ...row, code }), { required: true })}
+          {input(t("Shared exam number"), row.sharedCode, (sharedCode) => setRow({ ...row, sharedCode }), { required: true })}
           <div className="grid grid-cols-2 gap-3">
-            {input("Original programme", row.sourceProgram, (value) => setRow({ ...row, sourceProgram: value.toUpperCase() }))}
-            {input("Original SPO", row.sourceSpo, (sourceSpo) => setRow({ ...row, sourceSpo }))}
-            {input("Shared programme", row.targetProgram, (value) => setRow({ ...row, targetProgram: value.toUpperCase() }))}
-            {input("Shared SPO", row.targetSpo, (targetSpo) => setRow({ ...row, targetSpo }))}
+            {input(t("Original programme"), row.sourceProgram, (value) => setRow({ ...row, sourceProgram: value.toUpperCase() }))}
+            {input(t("Original SPO"), row.sourceSpo, (sourceSpo) => setRow({ ...row, sourceSpo }))}
+            {input(t("Shared programme"), row.targetProgram, (value) => setRow({ ...row, targetProgram: value.toUpperCase() }))}
+            {input(t("Shared SPO"), row.targetSpo, (targetSpo) => setRow({ ...row, targetSpo }))}
           </div>
         </> : <>
-          {input("Semester", row.term, (term) => setRow({ ...row, term }), { required: true })}
-          {input("Exam title", row.title, (title) => setRow({ ...row, title }))}
-          {input("Exam number", row.code, (code) => setRow({ ...row, code: code.toUpperCase() }))}
-          {input("Study group", row.group, (group) => setRow({ ...row, group }))}
+          {input(t("Semester"), row.term, (term) => setRow({ ...row, term }), { required: true })}
+          {input(t("Exam title"), row.title, (title) => setRow({ ...row, title }))}
+          {input(t("Exam number"), row.code, (code) => setRow({ ...row, code: code.toUpperCase() }))}
+          {input(t("Study group"), row.group, (group) => setRow({ ...row, group }))}
           <div className="grid grid-cols-2 gap-3">
-            {input("Date", row.date, (date) => setRow({ ...row, date }), { type: "date", required: true })}
-            {input("Start time", row.start, (start) => setRow({ ...row, start }), { type: "time", required: true })}
+            {input(t("Date"), row.date, (date) => setRow({ ...row, date }), { type: "date", required: true })}
+            {input(t("Start time"), row.start, (start) => setRow({ ...row, start }), { type: "time", required: true })}
           </div>
-          {input("Room or exam format", row.room, (room) => setRow({ ...row, room }))}
+          {input(t("Room or exam format"), row.room, (room) => setRow({ ...row, room }))}
         </>}
-        {error && <Notice error>{error}</Notice>}
+        {error && <Notice error>{t(error)}</Notice>}
         <DialogFooter>
-          <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit">Save changes</Button>
+          <Button variant="outline" type="button" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit">{t("Save changes")}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

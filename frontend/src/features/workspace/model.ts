@@ -49,7 +49,12 @@ export type HistoricalEntry = {
   title?: string; group?: string; sourceStatus?: string;
 };
 export type Registrations = Record<string, number>;
+export type RegistrationDetails = { titles: string[]; programmes: string[] };
 export type RegistrationSource = { historical: boolean; term?: string };
+export type RegistrationDecision = {
+  included: boolean;
+  exam?: { title: string; duration: number; digital: boolean };
+};
 export type RegistrationConflicts = [string, string][];
 export type ReferenceData = {
   exams: ExamDefinition[];
@@ -70,11 +75,14 @@ export type Cycle = {
   year: number;
   constraints: Constraints;
   registrations: Registrations | null;
+  registrationDetails?: Record<string, RegistrationDetails>;
   registrationConflicts?: RegistrationConflicts;
   registrationSource?: RegistrationSource;
+  registrationDecisions?: Record<string, RegistrationDecision>;
   registrationImport?: {
     file: string;
     previous: Registrations | null;
+    previousDetails?: Record<string, RegistrationDetails>;
     previousConflicts?: RegistrationConflicts;
     previousSource?: RegistrationSource;
   };
@@ -101,7 +109,11 @@ export type ExamEvent = {
   examinerEdited?: boolean;
   durationEdited?: boolean;
   manual?: true;
+  registrationAdded?: true;
   sittingRules?: Record<number, SittingRule>;
+  labRooms?: string[];
+  allowedRooms?: string[];
+  roomBatching?: boolean;
 };
 export type SittingRule = {
   time?: { kind: "date"; date: string } | { kind: "slot"; date: string; slotId: string; start: string; end: string };
@@ -109,10 +121,10 @@ export type SittingRule = {
   manual?: boolean;
   manualSlot?: { start: string; end: string };
 };
-export type Sitting = { code: string; number: number; date: string; slotId: string; room: string; secondRoom?: string };
+export type Sitting = { code: string; number: number; date: string; slotId: string; room: string; secondRoom?: string; thirdRoom?: string };
 
 export function sittingRooms(sitting: Sitting) {
-  return sitting.secondRoom ? [sitting.room, sitting.secondRoom] : [sitting.room];
+  return [sitting.room, sitting.secondRoom, sitting.thirdRoom].filter((room): room is string => Boolean(room));
 }
 
 export function sittingKey(sitting: Pick<Sitting, "code" | "number">) {
@@ -123,12 +135,12 @@ export function sittingRoomLabel(proposal: Proposal, sitting: Sitting) {
   return sittingRooms(sitting).map((code) => proposal.rooms.find((room) => room.code === code)?.name ?? code).join(" + ");
 }
 
-export function sittingRuleLabels(rule?: SittingRule) {
+export function sittingRuleLabels(rule?: SittingRule, t = (message: string) => message) {
   return [
-    rule?.time?.kind === "date" && `Fixed date · ${rule.time.date}`,
-    rule?.time?.kind === "slot" && `Fixed slot · ${rule.time.date} ${rule.time.start}–${rule.time.end}`,
-    rule?.room && `Fixed room · ${rule.room}`,
-    rule?.manual && "Manually managed",
+    rule?.time?.kind === "date" && `${t("Fixed date")} · ${rule.time.date}`,
+    rule?.time?.kind === "slot" && `${t("Fixed slot")} · ${rule.time.date} ${rule.time.start}–${rule.time.end}`,
+    rule?.room && `${t("Fixed room")} · ${rule.room}`,
+    rule?.manual && t("Manually managed"),
   ].filter(Boolean);
 }
 export type Proposal = {
@@ -157,7 +169,7 @@ export type ImportBatch =
   | { kind: "history"; rows: HistoricalEntry[] }
   | {
     kind: "registrations";
-    rows: { code: string; students: number }[];
+    rows: { code: string; students: number; details?: RegistrationDetails }[];
     conflictPairs?: RegistrationConflicts;
     sourceTerm?: string | null;
     historical?: boolean;

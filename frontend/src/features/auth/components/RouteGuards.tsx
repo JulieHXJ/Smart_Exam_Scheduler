@@ -1,12 +1,12 @@
+import { useI18n } from "@/features/language/language";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/features/auth/store";
 import { isDemo } from "@/lib/demo";
 
 function Splash() {
+  const { t } = useI18n();
   return (
-    <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">
-      Loading…
-    </div>
+    <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">{t("Loading…")}</div>
   );
 }
 

@@ -1,5 +1,7 @@
+import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { format, parseISO, startOfWeek } from "date-fns";
+import { de } from "date-fns/locale/de";
 import { ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,6 +14,8 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
   changed?: Set<string>;
   onInspect: (exam: ExamEvent, sitting: number) => void;
 }) {
+  const { language, t } = useI18n();
+  const locale = language === "de" ? de : undefined;
   const [weekIndex, setWeekIndex] = useState(0);
   const days = examDates(proposal.constraints);
   const weeks = new Map<string, string[]>();
@@ -24,23 +28,23 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
   const visibleDays = dateGroups[index] ?? [];
   const slots = [...proposal.constraints.slots].sort((a, b) => a.start.localeCompare(b.start));
 
-  return <section aria-label="Proposal calendar" className="min-w-0 overflow-hidden rounded-xl border bg-card">
+  return <section aria-label={t("Proposal calendar")} className="min-w-0 overflow-hidden rounded-xl border bg-card">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
-      <h2 className="font-semibold">Exam calendar</h2>
+      <h2 className="font-semibold">{t("Exam calendar")}</h2>
       {visibleDays.length > 0 && <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon-sm" aria-label="Previous week" disabled={index === 0} onClick={() => setWeekIndex(index - 1)}><ChevronLeft /></Button>
+        <Button variant="outline" size="icon-sm" aria-label={t("Previous week")} disabled={index === 0} onClick={() => setWeekIndex(index - 1)}><ChevronLeft /></Button>
         <span className="min-w-28 text-center text-sm font-medium">
-          {format(parseISO(visibleDays[0]), "dd MMM")} – {format(parseISO(visibleDays.at(-1)!), "dd MMM")}
+          {format(parseISO(visibleDays[0]), "dd MMM", { locale })} – {format(parseISO(visibleDays.at(-1)!), "dd MMM", { locale })}
         </span>
-        <Button variant="outline" size="icon-sm" aria-label="Next week" disabled={index >= dateGroups.length - 1} onClick={() => setWeekIndex(index + 1)}><ChevronRight /></Button>
+        <Button variant="outline" size="icon-sm" aria-label={t("Next week")} disabled={index >= dateGroups.length - 1} onClick={() => setWeekIndex(index + 1)}><ChevronRight /></Button>
       </div>}
     </div>
     {visibleDays.length ? <div className="overflow-x-auto">
       <div className="grid divide-y" style={{ gridTemplateColumns: `5.25rem repeat(${visibleDays.length}, minmax(9rem, 1fr))` }}>
-        <div className="px-2 py-3 text-xs text-muted-foreground">Time</div>
+        <div className="px-2 py-3 text-xs text-muted-foreground">{t("Time")}</div>
         {visibleDays.map((date) => <div key={date} className="border-l px-3 py-2.5">
-          <p className="text-xs text-muted-foreground">{format(parseISO(date), "EEE")}</p>
-          <p className="text-sm font-semibold">{format(parseISO(date), "dd MMM")}</p>
+          <p className="text-xs text-muted-foreground">{format(parseISO(date), "EEE", { locale })}</p>
+          <p className="text-sm font-semibold">{format(parseISO(date), "dd MMM", { locale })}</p>
         </div>)}
         {slots.map((slot) => [
           <div key={slot.id} className="px-2 py-3 text-xs font-medium tabular-nums text-muted-foreground">{slot.start}<br />{slot.end}</div>,
@@ -51,26 +55,27 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
               block.date === date && block.kind === "room" && (!block.slotId || block.slotId === slot.id),
             );
             return <div key={`${slot.id}-${date}`} className={cn("grid min-h-24 content-start gap-1.5 border-l p-1.5", closed && "bg-muted/60")}>
-              {closed && <p className="px-1 py-1 text-xs text-muted-foreground">Unavailable</p>}
+              {closed && <p className="px-1 py-1 text-xs text-muted-foreground">{t("Unavailable")}</p>}
               {reservations.map((block) => <p key={block.id} className="px-1 text-xs text-muted-foreground">
-                {block.target} reserved{block.reason ? ` · ${block.reason}` : ""}
+                {t("{room} reserved", { room: block.target })}{block.reason ? ` · ${block.reason}` : ""}
               </p>)}
               {entries.map((sitting) => <CalendarExam key={`${sitting.code}-${sitting.number}`} proposal={proposal} sitting={sitting} onInspect={onInspect} changed={changed?.has(sittingKey(sitting))} />)}
             </div>;
           }),
         ])}
       </div>
-    </div> : <div className="p-4"><Notice>No examination days are available.</Notice></div>}
+    </div> : <div className="p-4"><Notice>{t("No examination days are available.")}</Notice></div>}
   </section>;
 }
 
 function CalendarExam({ proposal, sitting, onInspect, changed }: {
   proposal: Proposal; sitting: Sitting; changed?: boolean; onInspect: (event: ExamEvent, number: number) => void;
 }) {
+  const { t } = useI18n();
   const event = proposal.events.find((item) => item.code === sitting.code);
   if (!event) return null;
   const hasIssue = sittingProblems(proposal, sitting).length > 0;
-  const labels = sittingRuleLabels(event.sittingRules?.[sitting.number]);
+  const labels = sittingRuleLabels(event.sittingRules?.[sitting.number], t);
   return <button type="button" onClick={() => onInspect(event, sitting.number)}
     className={cn("grid gap-1 rounded-md border border-primary/20 bg-primary/5 p-2 text-left text-xs hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring",
       changed && "ring-2 ring-blue-500",
@@ -82,6 +87,6 @@ function CalendarExam({ proposal, sitting, onInspect, changed }: {
     </span>
     <span className="text-muted-foreground">{sittingRoomLabel(proposal, sitting)} · {event.duration} min</span>
     {labels.map((label) => <span key={String(label)} className="font-medium">{label}</span>)}
-    {changed && <span className="font-semibold">Changed</span>}
+    {changed && <span className="font-semibold">{t("Changed")}</span>}
   </button>;
 }

@@ -192,3 +192,23 @@ Reports from supported imports are saved under **Reference Data → Import histo
 2. Connect the workspace to persistent backend storage for reference data, planning cycles and schedule versions.
 3. Extend scheduling constraints and benchmark proposal generation against representative planning cycles.
 4. Harden deployment and access controls for shared use.
+
+## Short Render pilot
+
+Use one **Free Web Service** with the **Docker** runtime and the repository's root Dockerfile. Pick the branch with the pilot changes and use `/health` as the health check. The same service hosts the frontend and API.
+
+Set these server environment variables in Render:
+
+| Variable | Value |
+| --- | --- |
+| `EMAIL_TRANSPORT` | `brevo` |
+| `BREVO_API_KEY` | API key created in Brevo |
+| `BREVO_SENDER_EMAIL` | Sender address registered and verified in Brevo |
+| `AUTH_SECRET` | Generated random secret with at least 32 characters |
+| `AUTH_SECURE_COOKIE` | `true` |
+| `ALLOWED_ADMIN_EMAILS` | Comma-separated addresses for pilot users who need to import data |
+| `ALLOWED_TEST_EMAILS` | Comma-separated addresses for the other pilot users |
+
+For this MVP workflow, planning workspaces are per browser. The service keeps login challenges and sessions in memory. A service restart can require a new login. No Postgres instance is needed for this browser-local pilot.
+
+After deployment, check `/health`, then ask a consenting tester with a school mailbox to sign in and confirm the code arrived. Test one small simulated import and generate a draft before distributing the URL. Use synthetic data for this pilot.
