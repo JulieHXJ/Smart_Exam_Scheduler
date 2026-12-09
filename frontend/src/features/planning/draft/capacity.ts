@@ -1,4 +1,5 @@
 import { eachDayOfInterval, format, getDay, isValid, parseISO } from "date-fns";
+import { de } from "date-fns/locale/de";
 import type {
   DateException,
   DraftCapacity,
@@ -14,9 +15,9 @@ export function formatDisplayDate(iso: string): string {
   return isValid(date) ? format(date, "dd.MM.yyyy") : iso;
 }
 
-export function formatDisplayDateWithWeekday(iso: string): string {
+export function formatDisplayDateWithWeekday(iso: string, language = "en"): string {
   const date = parseISO(iso);
-  return isValid(date) ? format(date, "dd.MM.yyyy · EEE") : iso;
+  return isValid(date) ? format(date, "dd.MM.yyyy · EEE", { locale: language === "de" ? de : undefined }) : iso;
 }
 
 export function toMinutes(time: string): number {

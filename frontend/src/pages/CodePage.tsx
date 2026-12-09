@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -17,6 +18,7 @@ const RESEND_SECONDS = 30;
 const slot = "h-14 w-11 text-xl font-semibold sm:w-12";
 
 export function CodePage() {
+  const { t } = useI18n();
   const { state } = useLocation();
   const navigate = useNavigate();
   const email: string | undefined = state?.email;
@@ -65,14 +67,9 @@ export function CodePage() {
 
   return (
     <div className="w-full max-w-[560px] text-center">
-      <h1 className="text-4xl font-bold tracking-tight">
-        We emailed you a code
-      </h1>
+      <h1 className="text-4xl font-bold tracking-tight">{t("We emailed you a code")}</h1>
       <p className="mx-auto mt-4 max-w-[460px] text-sm text-muted-foreground">
-        We've sent an email to{" "}
-        <strong className="text-foreground">{email}</strong>. Enter the code
-        here to continue. It expires in 5 minutes. If you can't see the email,
-        check your spam or junk folder.
+        {t("We've sent an email to {email}. Enter the code here to continue. It expires in 5 minutes. If you can't see the email, check your spam or junk folder.", { email })}
       </p>
 
       <div className="mt-10 flex justify-center">
@@ -102,36 +99,31 @@ export function CodePage() {
       </div>
 
       <p role="alert" className="mt-4 min-h-5 text-sm text-destructive">
-        {error}
+        {error && t(error)}
       </p>
 
       <div className="mt-4">
         <MailLinks email={email} />
       </div>
 
-      <p className="mt-8 text-sm">
-        Can't find your code?{" "}
+      <p className="mt-8 text-sm">{t("Can't find your code?")}{" "}
         {cooldown > 0 ? (
           <span className="text-muted-foreground">
-            Request a new one in {cooldown}s
+            {t("Request a new one in {seconds}s", { seconds: cooldown })}
           </span>
         ) : (
           <button
             type="button"
             onClick={resend}
             className="text-primary underline-offset-4 hover:underline"
-          >
-            Request a new code.
-          </button>
+          >{t("Request a new code.")}</button>
         )}
       </p>
       <p className="mt-3 text-sm">
         <Link
           to="/login"
           className="text-muted-foreground underline-offset-4 hover:underline"
-        >
-          Use a different email
-        </Link>
+        >{t("Use a different email")}</Link>
       </p>
     </div>
   );

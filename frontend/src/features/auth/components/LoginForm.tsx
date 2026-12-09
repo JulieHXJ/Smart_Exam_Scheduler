@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Mail } from "lucide-react";
@@ -7,6 +8,7 @@ import { requestCode } from "../api";
 import { ApiError } from "@/lib/api";
 
 export function LoginForm() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,7 @@ export function LoginForm() {
     <form onSubmit={handleSubmit} className="space-y-4">
       <IconInput
         id="email"
-        label="Email address"
+        label={t("Email address")}
         icon={Mail}
         type="email"
         placeholder="name@tha.de"
@@ -47,7 +49,7 @@ export function LoginForm() {
       />
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {t(error)}
         </p>
       )}
       <Button
@@ -55,7 +57,7 @@ export function LoginForm() {
         disabled={busy}
         className="h-11 w-full gap-2 whitespace-nowrap"
       >
-        {busy ? "Sending code…" : "Sign in with email"}
+        {busy ? t("Sending code…") : t("Sign in with email")}
         {!busy && <ArrowRight className="size-4" />}
       </Button>
     </form>

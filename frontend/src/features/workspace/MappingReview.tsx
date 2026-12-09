@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ function ExamNumber({ side, endpoint, exams, value, disabled, onChange }: {
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const listId = useId();
   const options = exams.filter((exam) => /^\d+$/.test(exam.code)
     && exam.program.trim().toUpperCase() === endpoint.program
@@ -21,17 +23,16 @@ function ExamNumber({ side, endpoint, exams, value, disabled, onChange }: {
     || a.title.localeCompare(b.title));
   return <div className="min-w-0 space-y-1">
     <p className="text-sm font-medium">{endpoint.title}</p>
-    <p className="text-xs text-muted-foreground">{endpoint.program || "Unknown programme"} · SPO {endpoint.spo}</p>
-    <Field label={`${side} exam number`}>
+    <p className="text-xs text-muted-foreground">{endpoint.program || t("Unknown programme")} · SPO {endpoint.spo}</p>
+    <Field label={t(side === "Original" ? "Original exam number" : "Shared exam number")}>
       <Input value={value} inputMode="numeric" list={listId} disabled={disabled || !endpoint.program}
-        placeholder="Choose or enter official number" onChange={(event) => onChange(event.target.value)} />
+        placeholder={t("Choose or enter official number")} onChange={(event) => onChange(event.target.value)} />
     </Field>
     <datalist id={listId}>
       {orderedOptions.map((exam) => <option key={exam.code} value={exam.code}>{exam.title}</option>)}
     </datalist>
-    {!endpoint.code && endpoint.workbookCode && <p className="text-xs text-muted-foreground">Workbook value: {endpoint.workbookCode}</p>}
-    {!!endpoint.candidates.length && !endpoint.code && <p className="text-xs text-muted-foreground">
-      Matching numbers in Exam List: {endpoint.candidates.join(", ")}
+    {!endpoint.code && endpoint.workbookCode && <p className="text-xs text-muted-foreground">{t("Workbook value:")} {endpoint.workbookCode}</p>}
+    {!!endpoint.candidates.length && !endpoint.code && <p className="text-xs text-muted-foreground">{t("Matching numbers in Exam List:")} {endpoint.candidates.join(", ")}
     </p>}
   </div>;
 }
@@ -43,6 +44,7 @@ export function MappingReview({ row, exams, approved, onApprove, onRemove }: {
   onApprove: (mapping: Mapping) => string | undefined;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const { source, target } = row;
   const [sourceNumber, setSourceNumber] = useState(source.code);
   const [targetNumber, setTargetNumber] = useState(target.code);
@@ -68,18 +70,18 @@ export function MappingReview({ row, exams, approved, onApprove, onRemove }: {
       <ExamNumber side="Shared" endpoint={target} exams={exams} value={targetNumber}
         disabled={Boolean(approved)} onChange={(value) => { setTargetNumber(value); setError(""); }} />
     </div>
-    {!hasScope && <Notice>The workbook needs to identify both programmes before this pair can be selected.</Notice>}
-    {code && code === sharedCode && <Notice>Both entries already use the same exam number.</Notice>}
+    {!hasScope && <Notice>{t("The workbook needs to identify both programmes before this pair can be selected.")}</Notice>}
+    {code && code === sharedCode && <Notice>{t("Both entries already use the same exam number.")}</Notice>}
     {/^\d+$/.test(code) && /^\d+$/.test(sharedCode) && code !== sharedCode
       && (!hasExam(code, source) || !hasExam(sharedCode, target))
-      && <Notice>One or both exam numbers are missing from the matching programme and SPO in Exam List.</Notice>}
-    {error && <Notice error>{error}</Notice>}
+      && <Notice>{t("One or both exam numbers are missing from the matching programme and SPO in Exam List.")}</Notice>}
+    {error && <Notice error>{t(error)}</Notice>}
     <div className="flex items-center gap-2">
       {approved ? <>
-        <span className="text-sm">Selected for import</span>
-        <Button size="sm" variant="outline" onClick={onRemove}>Remove selection</Button>
+        <span className="text-sm">{t("Selected for import")}</span>
+        <Button size="sm" variant="outline" onClick={onRemove}>{t("Remove selection")}</Button>
       </> : <Button size="sm" variant="outline" onClick={approve}
-        disabled={!hasScope || !/^\d+$/.test(code) || !/^\d+$/.test(sharedCode) || code === sharedCode}>Select mapping</Button>}
+        disabled={!hasScope || !/^\d+$/.test(code) || !/^\d+$/.test(sharedCode) || code === sharedCode}>{t("Select mapping")}</Button>}
     </div>
   </div>;
 }

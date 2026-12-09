@@ -203,7 +203,8 @@ def _registration_header(row):
     if "pnr" not in names or not {"matrikelnummer", "mtknr"}.intersection(names):
         return None
     student = next(index for index, name in enumerate(names) if name in {"matrikelnummer", "mtknr"})
-    return names.index("pnr"), student, names.index("psem") if "psem" in names else None
+    optional_columns = tuple(names.index(name) if name in names else None for name in ("psem", "pltxt1", "stg"))
+    return names.index("pnr"), student, *optional_columns
 
 
 def _term_label(text):
@@ -222,11 +223,13 @@ def _registration_term(value):
 
 def _registration_preview(workbook, filename, cycle_term, mappings, allow_historical):
     counts = defaultdict(set)
+    titles = defaultdict(set)
+    programmes = defaultdict(set)
     exams_by_student = defaultdict(set)
     terms = set()
     sheets = 0
     skipped = duplicates = 0
-    for _, (exam_column, student_column, term_column), rows in _matching_sheets(workbook, _registration_header):
+    for _, (exam_column, student_column, term_column, title_column, programme_column), rows in _matching_sheets(workbook, _registration_header):
         sheets += 1
         for _, row in rows:
             code, student = (_cell(row[index]) for index in (exam_column, student_column))
@@ -239,6 +242,10 @@ def _registration_preview(workbook, filename, cycle_term, mappings, allow_histor
                 terms.add(_registration_term(term) or term)
             exams_by_student[student].add(code)
             target = mappings.get(code, code)
+            if title_column is not None and (title := _cell(row[title_column])) not in EMPTY_MAPPING_CELL:
+                titles[target].add(title)
+            if programme_column is not None and (programme := _cell(row[programme_column])) not in EMPTY_MAPPING_CELL:
+                programmes[target].add(programme)
             if student in counts[target]:
                 duplicates += 1
             counts[target].add(student)
@@ -260,11 +267,17 @@ def _registration_preview(workbook, filename, cycle_term, mappings, allow_histor
             conflict_pairs.add(pair)
             if len(conflict_pairs) > 100_000:
                 raise ValueError("Too many overlapping registration pairs. Check whether the export uses a unique identifier for each student.")
+    registration_rows = []
+    for code, students in sorted(counts.items()):
+        row = {"code": code, "students": len(students)}
+        if titles.get(code) or programmes.get(code):
+            row["details"] = {"titles": sorted(titles[code]), "programmes": sorted(programmes[code])}
+        registration_rows.append(row)
     return {
         "kind": "registrations",
         "sourceTerm": detected_term,
         "conflictPairs": sorted(conflict_pairs),
-        "rows": [{"code": code, "students": len(students)} for code, students in sorted(counts.items())],
+        "rows": registration_rows,
         "notes": [
             f"{duplicates} duplicate registrations removed; {skipped} incomplete rows skipped.",
             f"Source semester: {detected_term}." if detected_term else "No readable semester label found. Verify the source semester.",

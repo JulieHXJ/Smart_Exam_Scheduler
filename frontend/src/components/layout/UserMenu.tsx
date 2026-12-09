@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { ChevronsUpDown, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -30,6 +31,7 @@ function displayName(email: string) {
 }
 
 export function UserMenu() {
+  const { t } = useI18n();
   const user = useAuth((s) => s.user);
   const signOut = useAuth((s) => s.signOut);
   if (!user) return null;
@@ -58,7 +60,7 @@ export function UserMenu() {
               <div className="grid flex-1 text-left leading-tight">
                 <span className="truncate text-sm font-semibold">{name}</span>
                 <span className="truncate text-xs opacity-60">
-                  {ROLE_LABEL[user.role]}
+                  {t(ROLE_LABEL[user.role])}
                 </span>
               </div>
               <ChevronsUpDown className="size-4 opacity-60" />
@@ -70,9 +72,7 @@ export function UserMenu() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void signOut()}>
-              <LogOut className="size-4" />
-              Sign out
-            </DropdownMenuItem>
+              <LogOut className="size-4" />{t("Sign out")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

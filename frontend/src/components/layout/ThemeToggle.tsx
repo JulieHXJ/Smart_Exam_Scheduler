@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ const OPTIONS = [
 ] as const;
 
 export function ThemeToggle() {
+  const { t } = useI18n();
   const { theme, setTheme } = useTheme();
 
   return (
@@ -24,8 +26,8 @@ export function ThemeToggle() {
           variant="outline"
           size="icon"
           className="size-10"
-          aria-label="Change theme"
-          title="Change theme"
+          aria-label={t("Change theme")}
+          title={t("Change theme")}
         >
           <Sun className="size-4 dark:hidden" />
           <Moon className="hidden size-4 dark:block" />
@@ -35,7 +37,7 @@ export function ThemeToggle() {
         {OPTIONS.map(({ value, label, icon: Icon }) => (
           <DropdownMenuItem key={value} onSelect={() => setTheme(value)}>
             <Icon className="size-4" />
-            {label}
+            {t(label)}
             {theme === value && <Check className="ml-auto size-4" />}
           </DropdownMenuItem>
         ))}
@@ -48,7 +50,8 @@ export function ThemeToggleButton() {
   const { resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const Icon = isDark ? Sun : Moon;
-  const label = `Switch to ${isDark ? "light" : "dark"} mode`;
+  const { t } = useI18n();
+  const label = t(isDark ? "Switch to light mode" : "Switch to dark mode");
 
   return (
     <Button

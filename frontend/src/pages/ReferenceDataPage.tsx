@@ -1,3 +1,4 @@
+import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowDownUp, ArrowUp, Pencil, Upload } from "lucide-react";
@@ -34,6 +35,7 @@ function compareText(left: string, right: string, direction: Sort["direction"]) 
 }
 
 export function ReferenceDataPage() {
+  const { language, t } = useI18n();
   const reference = useWorkspace((state) => state.reference);
   const imports = useWorkspace((state) => state.imports);
   const undo = useWorkspace((state) => state.undoReferenceImport);
@@ -71,7 +73,7 @@ export function ReferenceDataPage() {
       id: room.code, edit: { kind: "rooms", row: room }, name: room.name,
       sortValues: { 0: room.code.trim() || room.name.trim(), 2: room.equipment.trim() },
       cells: [room.code.toLowerCase() === room.name.toLowerCase() ? room.name : `${room.name} (${room.code})`,
-        room.capacity, room.equipment || "—", room.digital ? "Yes" : "—"],
+        room.capacity, room.equipment || "—", room.digital ? t("Yes") : "—"],
     }));
   } else if (view === "history") {
     headers = ["Semester", "Exam", "Exam code", "Study group", "Date", "Start", "Room / format"];
@@ -99,7 +101,7 @@ export function ReferenceDataPage() {
           [sourceProgram, mapping.sourceSpo ?? source?.spo].filter(Boolean).join(" / ") || "—",
           targetTitle ? `${mapping.sharedCode} · ${targetTitle}` : mapping.sharedCode,
           [targetProgram, mapping.targetSpo ?? target?.spo].filter(Boolean).join(" / ") || "—",
-          source && target ? "Both found" : !source && !target ? "Both missing from Exam List" : !source ? "Original missing from Exam List" : "Shared missing from Exam List",
+          t(source && target ? "Both found" : !source && !target ? "Both missing from Exam List" : !source ? "Original missing from Exam List" : "Shared missing from Exam List"),
         ],
       };
     });
@@ -110,8 +112,8 @@ export function ReferenceDataPage() {
       sortValues: { 1: exam.program.trim(), 3: requirementKey(exam.requirement), 4: exam.format },
       cells: [
         `${exam.code} · ${exam.title}`, exam.program, [exam.spo, exam.semester].filter(Boolean).join(" / ") || "—",
-        exam.requirement || "—", { written: "Written", digital: "Digital", other: "Other" }[exam.format],
-        exam.duration ? `${exam.duration} min` : "—", [exam.examiner, exam.secondExaminer].filter(Boolean).join(" / ") || "Unassigned",
+        exam.requirement ? t(exam.requirement) : "—", t({ written: "Written", digital: "Digital", other: "Other" }[exam.format]),
+        exam.duration ? `${exam.duration} min` : "—", [exam.examiner, exam.secondExaminer].filter(Boolean).join(" / ") || t("Unassigned"),
         (mappedGroups.get(sharedCode(exam.code, reference)) ?? []).filter((member) => member !== `${exam.program} (${exam.code})`).join(", ") || "—",
       ],
     }));
@@ -128,54 +130,55 @@ export function ReferenceDataPage() {
   const history = imports.filter((record) => category[view].includes(record.kind));
   return <div className="grid gap-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-3xl font-semibold tracking-tight">Reference Data</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Exam definitions, rooms and historical schedules used across planning cycles.</p></div>
-      <Button onClick={() => setOpened(true)}><Upload /> Import Data</Button>
+      <div><h1 className="text-3xl font-semibold tracking-tight">{t("Reference Data")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("Exam definitions, rooms and historical schedules used across planning cycles.")}</p></div>
+      <Button onClick={() => setOpened(true)}><Upload /> {t("Import Data")}</Button>
     </header>
-    <nav aria-label="Reference data sections" className="flex gap-1 border-b">
+    <nav aria-label={t("Reference data sections")} className="flex gap-1 border-b">
       {VIEWS.map((item) => <NavLink key={item.id} to={`?view=${item.id}`}
         aria-current={view === item.id ? "page" : false}
         className={`border-b-2 px-3 py-2 text-sm font-medium ${view === item.id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-        {item.label}
+        {t(item.label)}
       </NavLink>)}
     </nav>
     {view === "exams" && <>
-      <Input className="max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search exams, programs or examiners" aria-label="Search exam definitions" />
+      <Input className="max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search exams, programs or examiners")} aria-label={t("Search exam definitions")} />
     </>}
     {records.length ? <div className="overflow-hidden rounded-lg border bg-card">
       <Table>
         <TableHeader><TableRow>{headers.map((header, column) => {
-          if (!sortableColumns[view].includes(column)) return <TableHead key={header} scope="col">{header}</TableHead>;
+          if (!sortableColumns[view].includes(column)) return <TableHead key={header} scope="col">{t(header)}</TableHead>;
           const direction = sort?.column === column ? sort.direction : undefined;
           const next = direction === "ascending" ? "descending" : "ascending";
           const Icon = direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowDownUp;
-          const label = view === "rooms" && column === 0 ? "building and room code" : header;
+          const label = t(view === "rooms" && column === 0 ? "building and room code" : header);
+          const sortLabel = t("Sort by {label}, {direction}", { label, direction: t(next) });
           return <TableHead key={header} scope="col" aria-sort={direction}>
             <Button type="button" variant="ghost" size="sm" className="-ml-2 gap-1 px-2 font-medium"
-              aria-label={`Sort by ${label}, ${next}`} title={`Sort by ${label}, ${next}`}
+              aria-label={sortLabel} title={sortLabel}
               onClick={() => setSorts((current) => ({ ...current, [view]: { column, direction: next } }))}>
               {header}<Icon aria-hidden="true" />
             </Button>
           </TableHead>;
-        })}{canEdit && <TableHead scope="col">Actions</TableHead>}</TableRow></TableHeader>
+        })}{canEdit && <TableHead scope="col">{t("Actions")}</TableHead>}</TableRow></TableHeader>
         <TableBody>{records.map((record) => <TableRow key={record.id}>{record.cells.map((cell, index) =>
           <TableCell key={index} className={index === 0 ? "font-medium" : ""}>{cell}</TableCell>,
-        )}{canEdit && <TableCell><Button size="sm" variant="outline" aria-label={`Edit ${record.name}`}
-          onClick={() => setEditing(record.edit)}><Pencil /> Edit</Button></TableCell>}</TableRow>)}</TableBody>
+        )}{canEdit && <TableCell><Button size="sm" variant="outline" aria-label={t("Edit {name}", { name: record.name })}
+          onClick={() => setEditing(record.edit)}><Pencil /> {t("Edit")}</Button></TableCell>}</TableRow>)}</TableBody>
       </Table>
-    </div> : <Notice>{view === "exams" && query ? "No exams match your search." : "No records yet. Use Import Data to add a file."}</Notice>}
-    {history.length > 0 && <section className="grid gap-2" aria-label="Import history">
-      <h2 className="text-sm font-semibold">Import history</h2>
+    </div> : <Notice>{view === "exams" && query ? t("No exams match your search.") : t("No records yet. Use Import Data to add a file.")}</Notice>}
+    {history.length > 0 && <section className="grid gap-2" aria-label={t("Import history")}>
+      <h2 className="text-sm font-semibold">{t("Import history")}</h2>
       {history.map((item) => <div className="grid gap-2 rounded-md border px-3 py-2" key={item.id}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {new Date(item.date).toLocaleDateString()} · {IMPORT_LABELS[item.kind]} · {item.file} · {item.count} rows
-            {item.undone && " · Undone"}
+            {new Date(item.date).toLocaleDateString(language)} · {t(IMPORT_LABELS[item.kind])} · {item.file} · {item.count} {t("rows")}
+           {item.undone && ` · ${t("Undone")}`}
           </p>
-          {canEdit && undoId === item.id && <Button size="sm" variant="outline" onClick={() => undo(item.id)}>Undo import</Button>}
+          {canEdit && undoId === item.id && <Button size="sm" variant="outline" onClick={() => undo(item.id)}>{t("Undo import")}</Button>}
         </div>
         {item.audit && <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Import report</summary>
+          <summary className="cursor-pointer font-medium">{t("Import report")}</summary>
           <div className="mt-2"><ImportAuditDetails audit={item.audit} /></div>
         </details>}
       </div>)}
