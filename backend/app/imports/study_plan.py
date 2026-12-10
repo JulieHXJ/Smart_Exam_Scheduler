@@ -87,12 +87,12 @@ def validate_references(document: StudyPlanInput) -> list[str]:
     return errors
 
 
-def load_document(path: Path, spo_version: str | None = None) -> StudyPlanInput:
+def load_document(path: Path, spo_version: str | None = None, program_code: str | None = None) -> StudyPlanInput:
     if not path.is_file():
         raise ValueError(f"source file not found: {path}")
     if path.suffix.lower() == ".pdf":
         from app.imports.study_plan_pdf import parse_study_plan
-        payload = parse_study_plan(path, spo_version=spo_version)
+        payload = parse_study_plan(path, spo_version=spo_version, program=program_code)
     elif path.suffix.lower() == ".json":
         payload = json.loads(path.read_text(encoding="utf-8-sig"))
         if isinstance(payload, dict) and "document" in payload and "status" in payload:
@@ -228,7 +228,9 @@ def main(argv=None) -> int:
     if len(source) >= 2 and source[0] == source[-1] and source[0] in ("'", '"'):
         source = source[1:-1]
     try:
-        document = load_document(Path(source).expanduser(), spo_version=args.spo_version.strip())
+        document = load_document(
+            Path(source).expanduser(), spo_version=args.spo_version.strip(), program_code=args.program_code,
+        )
     except ValidationError as exc:
         errors = [
             f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in exc.errors()
