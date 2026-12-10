@@ -1,4 +1,10 @@
-"""Parse the supported THA study-plan PDF tables."""
+"""Parse THA study-plan PDF tables from their structure.
+
+Nothing here depends on fixed column positions or on section names. The parser
+reads the header row to find the columns, treats a row whose only text is in its
+first cell as a section band, and maps exam numbers to SPOs through the
+exam-number line above the table.
+"""
 
 import re
 from collections import Counter
@@ -11,35 +17,39 @@ from pdfminer.pdfparser import PDFSyntaxError
 from pdfplumber.utils.exceptions import PdfminerException
 
 
-HEADERS = (
-    ("Title", "Exam. number", "First examiner", "Second examiner",
-     "Type of examination", "Grading", "Note"),
-    ("Fach", "Prüfungs- nummer", "Erstprüfer", "Zweitprüfer",
-     "Art", "Benotung", "Anmerkung"),
-)
-PROGRAMS = {
-    ("international information systems", "bachelor"): "IIS",
-    ("informatik", "bachelor"): "IN",
-    ("wirtschaftsinformatik", "bachelor"): "WI",
-    ("technische informatik", "bachelor"): "TI",
-    ("künstliche intelligenz und robotik", "bachelor"): "KIR",
-    ("systems engineering", "bachelor"): "SE",
-    ("it-projekt- und prozessmanagement", "master"): "ITPM",
-    ("informatik", "master"): "MIN",
-    ("business information systems", "master"): "BIS",
+COLUMNS = {
+    "title": {"fach", "title", "modul", "module"},
+    "exam_number": {"prüfungsnummer", "examnumber", "examinationnumber"},
+    "first_examiner": {"erstprüfer", "firstexaminer"},
+    "second_examiner": {"zweitprüfer", "secondexaminer"},
+    "description": {"art", "prüfungsart", "typeofexamination"},
+    "grading": {"benotung", "grading"},
+    "note": {"anmerkung", "note", "notes"},
 }
-PLAN_TITLE = re.compile(r"(.+?) \((Bachelor|Master)\) SPO ([0-9]{4})", re.I)
-ELECTIVE_TITLE = re.compile(
-    r"(?:Required Elective Modules|Wahlpflichtfächer) (Bachelor|Master) (.+)", re.I,
+# Longer names first, so "Technische Informatik" is found before "Informatik".
+PROGRAMS = (
+    ("IIS", "International Information Systems", "bachelor"),
+    ("KIR", "Künstliche Intelligenz und Robotik", "bachelor"),
+    ("ITPM", "IT-Projekt- und Prozessmanagement", "master"),
+    ("BIS", "Business Information Systems", "master"),
+    ("WI", "Wirtschaftsinformatik", "bachelor"),
+    ("TI", "Technische Informatik", "bachelor"),
+    ("SE", "Systems Engineering", "bachelor"),
+    ("MIN", "Informatik", "master"),
+    ("IN", "Informatik", "bachelor"),
 )
+PROGRAM_NAMES = {
+    code: name + (" (Master)" if code == "MIN" else "") for code, name, _ in PROGRAMS
+}
 TERM = re.compile(
     r"(?:Examinations(?: and study plan)? in|Prüfungen(?: und Studienplan)? im|Prüfungen und Leistungsnachweise im|Wahlpflichtprüfungen im) "
     r"((?:winter|summer) semester \d{4}(?:/\d{4})?|(?:Winter|Sommer)semester \d{4}(?:/\d{4})?)",
     re.I,
 )
-PREFIX = re.compile(r"(?:(IIS|IN|WI|TI|KIR|SE|ITPM|BIS|MIN) )?SPO (\d{4}) (?:with|mit) ([0-9]+)[xX]+")
-MASTER_TITLE = "Business Information Systems (Master) und Informatik (Master)"
+TITLE_SPO = re.compile(r"\bSPO\s*([0-9]{4,5})\b")
+LEGEND_ENTRY = re.compile(r"(?:\b([A-Z]{2,4})\s+)?\bSPO\s*([0-9]{4})\b(?:\s+(?:mit|with)\s+([0-9]+)[xX]+)?")
 SEMESTER = re.compile(r"([1-9][0-9]*)(?:(?:st|nd|rd|th) semester|\. Semester)", re.I)
+SCOPE_BAND = re.compile(r"SPO\s*([0-9]{4})", re.I)
 FIXED_EXAM = re.compile(
     r"^(written examination|schriftliche prüfung|elektronische prüfung|klausur)"
     r"(?: \((?:written examination|klausur)\))?[, ]+([1-9][0-9]*) (?:minutes?|minuten)\b",
@@ -50,6 +60,7 @@ WRITTEN_COMPONENT = re.compile(
     r"(?:\s*\((?:written examination|klausur)\))?[,\s]+([1-9][0-9]*)\s*(?:minutes?|minuten|min\.?)\b",
     re.I,
 )
+CONJUNCTIONS = {"und", "oder", "bzw.", "sowie", "and", "or"}
 
 
 def review_component(description: str) -> tuple[str | None, int | None]:
@@ -87,10 +98,44 @@ class SourceRow:
     grading: str
     note: str
     source_numbers: str = ""
+    spo_scope: str | None = None
+
+
+@dataclass(frozen=True)
+class Plan:
+    """One programme and SPO that a PDF holds exam numbers for."""
+    program: str
+    spo: str
+    prefix: str | None = None
+    # The SPO whose exam numbers and scoped rows this plan shares, when the
+    # title names an SPO that the exam-number line does not list.
+    shares: str | None = None
+
+    @property
+    def column(self) -> str:
+        return self.shares or self.spo
 
 
 def normalized(text: str) -> str:
     return " ".join(text.split())
+
+
+def join_lines(text: str) -> str:
+    """Join a wrapped cell, undoing line-break hyphenation.
+
+    "Ingenieursmathema-\\ntik" becomes "Ingenieursmathematik",
+    "Schönrich-\\nSedlmeir" keeps its hyphen, and "Grundlagen-\\nund" keeps
+    the space of a German suspended compound.
+    """
+    joined = ""
+    for line in filter(None, (line.strip() for line in text.splitlines())):
+        word = line.split()[0]
+        if re.search(r"\w-$", joined) and word[0].isalpha() and word.casefold() not in CONJUNCTIONS:
+            joined = joined[:-1] + line if word[0].islower() else joined + line
+        else:
+            joined = f"{joined} {line}" if joined else line
+    # Some PDF fonts encode ß as "SS": "GroSSmann", "gemäSS".
+    return normalized(re.sub(r"(?<=[a-zäöü])SS(?![A-ZÄÖÜ])", "ß", joined))
 
 
 def base_title(text: str) -> str:
@@ -114,67 +159,203 @@ def table_rows(rectangles):
         yield sorted(cells, key=lambda item: item["x0"])
 
 
+def overlap(cell: dict, column: tuple) -> float:
+    return min(cell["x1"], column[1]) - max(cell["x0"], column[0])
+
+
+def is_band(cells: list[dict], values: list[str]) -> bool:
+    """A section band has text only in its first cell and a coloured fill.
+
+    Module rows are filled grey, so a grey row with only a title stays a
+    module row. Rows without fill information fall back to the text rule.
+    """
+    if not values[0] or any(values[1:]):
+        return False
+    colour = cells[0].get("non_stroking_color")
+    if not isinstance(colour, (tuple, list)) or len(colour) != 3:
+        return colour is None
+    return max(colour) - min(colour) >= 0.2
+
+
+def header_fields(values) -> list[str | None] | None:
+    """Return the field of each cell when the row is a table header."""
+    keys = [re.sub(r"[\s.\-]", "", value).casefold() for value in values]
+    fields = [next((field for field, names in COLUMNS.items() if key in names), None) for key in keys]
+    return fields if len(set(filter(None, fields))) >= 5 and "title" in fields else None
+
+
+def title_years(token: str) -> list[str]:
+    """Read the SPO year of a title, tolerating one stray digit ("SPO20224")."""
+    if len(token) == 4:
+        return [token]
+    readings = {token[:index] + token[index + 1:] for index in range(len(token))}
+    return sorted(year for year in readings if re.fullmatch(r"(?:19|20)[0-9]{2}", year))
+
+
+def title_programs(title: str) -> list[str]:
+    """Find every programme named in a title, longest names first."""
+    found = []
+    degree = "master" if re.search(r"\bMaster\b", title, re.I) else "bachelor"
+    for code, name, program_degree in PROGRAMS:
+        pattern = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])(?:\s*\((Bachelor|Master)\))?", re.I)
+        for match in pattern.finditer(title):
+            named = (match[1] or "").casefold() or degree
+            if named != program_degree and any(n == name and d == named for _, n, d in PROGRAMS):
+                continue
+            found.append((match.start(), code))
+            title = title[:match.start()] + " " * len(match[0]) + title[match.end():]
+    return [code for _, code in sorted(found)]
+
+
+# A warning names the (programme, SPO) it concerns, or None when it concerns the whole file.
+Warning = tuple[tuple[str, str] | None, str]
+
+
+def read_plans(title: str, intro: str) -> tuple[str, list[Plan], list[Warning]]:
+    """Work out which programme/SPO pairs the PDF holds numbers for."""
+    programs = title_programs(title)
+    if not programs:
+        raise ValueError(f"unsupported PDF heading {title!r}: no known programme name. Use a THA study-plan PDF.")
+    spo = TITLE_SPO.search(title)
+    years = title_years(spo[1]) if spo else []
+    if spo and not years:
+        raise ValueError(f"cannot read the SPO version in the heading {title!r}")
+    codes = {code for code, _, _ in PROGRAMS}
+    plans, warnings, current = [], [], programs[0]
+    for code, year, prefix in LEGEND_ENTRY.findall(intro):
+        if code and code not in codes:
+            raise ValueError(f"exam-number line names an unknown programme {code!r}")
+        current = code or current
+        if all((plan.program, plan.spo) != (current, year) for plan in plans):
+            plans.append(Plan(current, year, prefix or None))
+    if not plans and not years:
+        raise ValueError("elective PDF: missing the exam-number line that maps exam numbers to SPOs")
+    if len(programs) > 1 and not plans:
+        raise ValueError("the heading names several programmes but the PDF has no exam-number line")
+    for year in years:
+        if any(plan.spo == year and plan.program == programs[0] for plan in plans):
+            continue
+        listed = [plan for plan in plans if plan.program == programs[0]]
+        if listed:
+            newest = max(listed, key=lambda plan: plan.spo)
+            plans.append(Plan(programs[0], year, newest.prefix, newest.spo))
+            warnings.append(((programs[0], year),
+                f"{programs[0]} SPO {year} is in the heading but not in the exam-number line; "
+                f"it uses the SPO {newest.spo} exam numbers."))
+        else:
+            plans.append(Plan(programs[0], year))
+    return ("compulsory" if years else "elective"), plans, warnings
+
+
+def cell_tokens(cell: str) -> tuple[list[str], list[str]]:
+    """Split an exam-number cell into numbers and anything that is not a dash placeholder."""
+    tokens = [token for token in re.split(r"[\s,;/]+", cell) if token]
+    numbers = [token for token in tokens if token.isdecimal()]
+    other = [token for token in tokens if not token.isdecimal() and not re.fullmatch(r"[-–—.]+", token)]
+    return numbers, other
+
+
+def infer_prefixes(rows: list[SourceRow], plans: list[Plan]) -> list[Plan]:
+    """Give each listed SPO the number prefix that its column uses in the table.
+
+    Needed when the exam-number line lists the SPOs without "mit 3970xxx".
+    Cells are read in legend order only to learn the prefixes; numbers are then
+    matched by prefix, because a few cells list them in another order.
+    """
+    listed = [plan for plan in plans if not plan.shares]
+    if len(listed) < 2 or all(plan.prefix for plan in listed):
+        return plans
+    columns = [[] for _ in listed]
+    for row in rows:
+        numbers, other = cell_tokens(row.exam_number)
+        if len(numbers) == len(listed) and not other:
+            for column, number in zip(columns, numbers):
+                column.append(number)
+    # The shortest prefix that most numbers of each column share and that tells
+    # the columns apart: "16", "15", "14" rather than "16011".
+    for length in range(1, 7):
+        found = []
+        for plan, numbers in zip(listed, columns):
+            common = Counter(number[:length] for number in numbers).most_common(1)
+            found.append(plan.prefix or (common[0][0] if common and common[0][1] >= 0.8 * len(numbers) else None))
+        if None not in found and not any(a != b and b.startswith(a) for a in found for b in found) and len(set(found)) == len(found):
+            prefixes = {plan.spo: prefix for plan, prefix in zip(listed, found)}
+            return [replace(plan, prefix=prefixes[plan.column]) for plan in plans]
+    raise ValueError("cannot tell which exam number belongs to which SPO from the exam-number line and the table")
+
+
 def _read_pdf(path, filename: str) -> tuple[dict, list[SourceRow]]:
     rows = []
-    semester = None
-    columns = None
+    semester = scope = columns = None
     with pdfplumber.open(path) as pdf:
         if not pdf.pages:
             raise ValueError("PDF has no pages")
-        lines = [normalized(line) for line in (pdf.pages[0].extract_text(x_tolerance=1) or "").splitlines()]
-        plan = next((heading for line in lines if (heading := PLAN_TITLE.fullmatch(line))
-                     and (heading[1].casefold(), heading[2].casefold()) in PROGRAMS), None)
-        elective = next((heading for line in lines if (heading := ELECTIVE_TITLE.fullmatch(line))
-                         and (heading[2].casefold(), heading[1].casefold()) in PROGRAMS), None)
-        program = PROGRAMS[plan[1].casefold(), plan[2].casefold()] if plan else (
-            PROGRAMS[elective[2].casefold(), elective[1].casefold()] if elective else None
-        )
-        master = MASTER_TITLE in lines or (not plan and any(
-            line.casefold() in {"informatik (master)", "business information systems (master)"} for line in lines
-        ) and any(line.casefold().startswith("wahlpflichtprüfungen im ") for line in lines))
-        term = next(filter(None, map(TERM.fullmatch, lines)), None)
-        if (not plan and not elective and not master) or not term:
-            raise ValueError("unsupported PDF heading or semester. Use the THA Prüfungen und Studienplan PDF with a recognised programme title and a SPO version.")
-        prefixes = {(code or program, year): prefix for code, year, prefix in PREFIX.findall(" ".join(lines))}
-        if (elective or master) and not prefixes:
-            raise ValueError("elective PDF: missing SPO-to-exam-number legend")
-        metadata = {
-            "source_file": filename, "source_term": term[1], "program_code": program,
-            "kind": "elective" if elective or master else "compulsory",
-            "spo_version": plan[3] if plan else None, "prefixes": prefixes,
-        }
+        first = pdf.pages[0]
+        if not first.rects:
+            raise ValueError("page 1: missing study-plan table")
+        intro_text = first.crop((0, 0, first.width, min(rect["top"] for rect in first.rects))).extract_text(x_tolerance=1) or ""
+        intro = [normalized(line) for line in intro_text.splitlines() if line.strip()]
+        term = next(filter(None, map(TERM.fullmatch, intro)), None)
+        if not intro or not term:
+            raise ValueError("unsupported PDF heading or semester. Use the THA Prüfungen und Studienplan PDF.")
+        kind, plans, warnings = read_plans(intro[0], " ".join(intro[1:]))
         for page in pdf.pages:
-            text = page.extract_text(x_tolerance=1) or ""
-            if not page.rects and text.startswith(("Details of the practical semester", "Details zum Praxissemester")):
-                continue
             if not page.rects:
-                raise ValueError(f"page {page.page_number}: missing study-plan table")
+                # Free text after the table, such as internship or thesis details.
+                if rows and (page.extract_text() or "").strip():
+                    warnings.append((None, f"Page {page.page_number} has no table; its text was not imported."))
+                continue
             for cells in table_rows(page.rects):
-                if len(cells) != 7:
-                    raise ValueError(f"page {page.page_number}: expected seven cells per table row")
-                values = tuple(
-                    page.crop((cell["x0"], cell["top"], cell["x1"], cell["bottom"]))
-                    .extract_text(x_tolerance=1).strip()
+                values = [
+                    page.crop((cell["x0"], cell["top"], cell["x1"], cell["bottom"])).extract_text(x_tolerance=1).strip()
                     for cell in cells
-                )
-                positions = tuple((round(cell["x0"], 1), round(cell["x1"], 1)) for cell in cells)
-                if tuple(normalized(value) for value in values) in HEADERS:
-                    columns = positions
-                elif (heading := SEMESTER.fullmatch(values[0])) and not any(values[1:]):
-                    semester = int(heading[1])
-                elif not any(values[1:]) and (
-                    normalized(values[0]) in {
-                        "Wahlpflichtmodule", "Wahlpflichtfächer", "Wissenschaftliche Grundlagen",
-                        "Systemarchitekturen", "Vertiefung",
-                    } or re.match(r"^Kompetenzfeld\s+[A-Z](?:\s*[:–-]\s*|\s+)", normalized(values[0]), re.I)
-                ):
+                ]
+                if fields := header_fields(values):
+                    columns = [(cell["x0"], cell["x1"], field) for cell, field in zip(cells, fields)]
                     continue
-                elif columns == positions and values[0] and values[4] and (elective or master or semester or (plan and plan[2].casefold() == "master")):
-                    rows.append(SourceRow(page.page_number, semester, *values))
-                else:
-                    raise ValueError(f"page {page.page_number}: unexpected table row near {values[0]!r}")
+                if not any(values):
+                    continue
+                if is_band(cells, values):
+                    band = normalized(values[0])
+                    if heading := SEMESTER.fullmatch(band):
+                        semester, scope = int(heading[1]), None
+                    else:
+                        scoped = SCOPE_BAND.fullmatch(band)
+                        scope = scoped[1] if scoped else None
+                    continue
+                if columns is None:
+                    raise ValueError(f"page {page.page_number}: table rows before the column headers")
+                record = dict.fromkeys(COLUMNS, "")
+                for cell, value in zip(cells, values):
+                    field = max(columns, key=lambda column: overlap(cell, column))[2]
+                    if field and value:
+                        record[field] = f"{record[field]}\n{value}".strip()
+                if not record["title"]:
+                    if not rows or rows[-1].page != page.page_number - 1:
+                        raise ValueError(f"page {page.page_number}: table row without a module title")
+                    # The row continues across a page break.
+                    previous = rows.pop()
+                    rows.append(replace(previous, **{
+                        field: f"{getattr(previous, field)}\n{value}".strip() for field, value in record.items() if value
+                    }))
+                    continue
+                rows.append(SourceRow(
+                    page.page_number, semester, join_lines(record["title"]), record["exam_number"],
+                    join_lines(record["first_examiner"]), join_lines(record["second_examiner"]),
+                    record["description"], record["grading"], record["note"], spo_scope=scope,
+                ))
     if not rows:
         raise ValueError("no study-plan module rows found")
+    plans = infer_prefixes(rows, plans)
+    unlisted = Counter(row.spo_scope for row in rows if row.spo_scope and all(plan.column != row.spo_scope for plan in plans))
+    warnings.extend(
+        (None, f"{count} rows under the SPO {spo} heading were not imported: SPO {spo} is not in the exam-number line.")
+        for spo, count in sorted(unlisted.items())
+    )
+    metadata = {
+        "source_file": filename, "source_term": term[1], "kind": kind,
+        "program_code": plans[0].program, "plans": plans, "warnings": warnings,
+    }
     return metadata, rows
 
 
@@ -216,52 +397,50 @@ def classify(
     }
 
 
-def read_pdf(path: Path) -> tuple[dict, list[SourceRow]]:
-    metadata, rows = _read_pdf(path, path.name)
-    program = metadata["program_code"]
-    if program != "IIS":
-        raise ValueError("unsupported PDF heading; expected an IIS study plan")
-    metadata["prefixes"] = {year: prefix for (_, year), prefix in metadata["prefixes"].items()}
-    return metadata, rows
-
-
-def _select_numbers(rows, prefixes, key, spo_version, *, strict):
-    if key not in prefixes:
-        raise ValueError(f"SPO {spo_version} is not in the elective PDF legend")
+def select_rows(rows: list[SourceRow], plans: list[Plan], plan: Plan, *, strict: bool) -> list[SourceRow]:
+    """Keep the rows that apply to one plan, with that plan's exam number."""
+    prefixes = {other.prefix for other in plans if other.prefix}
     selected = []
     for row in rows:
-        numbers = re.findall(r"\b[0-9]{7}\b", row.exam_number)
-        residue = re.sub(r"\b[0-9]{7}\b|[\s,;–—-]", "", row.exam_number)
-        matching = [number for number in numbers if number.startswith(prefixes[key])]
-        unknown = any(not any(number.startswith(prefix) for prefix in prefixes.values()) for number in numbers)
-        if strict and (residue or unknown):
+        if row.spo_scope and row.spo_scope != plan.column:
+            continue
+        numbers, other = cell_tokens(row.exam_number)
+        if plan.prefix is None:
+            matching, unknown = numbers, []
+        else:
+            matching = [number for number in numbers if number.startswith(plan.prefix)]
+            unknown = [number for number in numbers if not any(number.startswith(prefix) for prefix in prefixes)]
+        # A single-SPO plan keeps placeholder rows for review, as before shared cells existed.
+        if strict and len(plans) > 1 and (other or unknown):
             raise ValueError(f"page {row.page}, {row.title!r}: unrecognised exam-number cell {row.exam_number!r}")
-        if strict and len(matching) > 1:
-            raise ValueError(f"page {row.page}: multiple exam numbers for SPO {spo_version}: {matching}")
-        number = matching[0] if len(matching) == 1 and not unknown and not re.sub(r"[?xX]", "", residue) else ""
+        if strict and len(plans) > 1 and len(matching) > 1:
+            raise ValueError(f"page {row.page}: multiple exam numbers for SPO {plan.spo}: {matching}")
+        number = matching[0] if len(matching) == 1 and not unknown and not other else ""
         selected.append(replace(row, exam_number=number, source_numbers=row.exam_number))
     return selected
 
 
-def select_elective_rows(rows: list[SourceRow], metadata: dict, spo_version: str) -> list[SourceRow]:
-    return _select_numbers(rows, metadata["prefixes"], spo_version, spo_version, strict=True)
+def choose_plan(plans: list[Plan], spo_version: str | None, program: str | None) -> Plan:
+    candidates = [
+        plan for plan in plans
+        if (spo_version is None or plan.spo == spo_version) and (program is None or plan.program == program)
+    ]
+    if len(candidates) != 1:
+        listed = ", ".join(f"{plan.program} SPO {plan.spo}" for plan in plans)
+        raise ValueError(f"select one programme and SPO; this PDF holds {listed}")
+    return candidates[0]
 
 
-def parse_study_plan(path: Path, spo_version: str | None = None) -> dict:
-    """Parse a single IIS plan for the database importer."""
+def parse_study_plan(path: Path, spo_version: str | None = None, program: str | None = None) -> dict:
+    """Parse one programme and SPO of a PDF for the database importer."""
     try:
-        metadata, rows = read_pdf(path)
+        metadata, rows = _read_pdf(path, path.name)
     except (PDFPasswordIncorrect, PDFSyntaxError, PdfminerException) as exc:
         raise ValueError(f"cannot read PDF: {exc}") from exc
-    mandatory = metadata.get("kind", "compulsory") == "compulsory"
-    if mandatory:
-        source_spo = metadata["spo_version"]
-    else:
-        if spo_version is None:
-            raise ValueError("select a SPO version when parsing an elective PDF")
-        source_spo = spo_version
-        rows = select_elective_rows(rows, metadata, source_spo)
-    return _parse_rows(metadata, rows, "IIS", source_spo, mandatory, strict=True)
+    plans = metadata["plans"]
+    plan = choose_plan(plans, spo_version, program)
+    mandatory = metadata["kind"] == "compulsory"
+    return _parse_rows(metadata, select_rows(rows, plans, plan, strict=True), plan, mandatory, strict=True)
 
 
 def preview_study_plan(path, filename: str) -> list[dict]:
@@ -270,16 +449,13 @@ def preview_study_plan(path, filename: str) -> list[dict]:
         metadata, rows = _read_pdf(path, filename)
     except (PDFPasswordIncorrect, PDFSyntaxError, PdfminerException) as exc:
         raise ValueError(f"cannot read PDF: {exc}") from exc
-    if metadata["kind"] == "compulsory":
-        return [_parse_rows(metadata, rows, metadata["program_code"], metadata["spo_version"], True, strict=False)]
-    prefixes = metadata["prefixes"]
+    plans = metadata["plans"]
+    mandatory = metadata["kind"] == "compulsory"
     return [
-        _parse_rows(
-            metadata, _select_numbers(rows, prefixes, (program, year), year, strict=False),
-            program, year, False, strict=False,
-        )
-        for program, year in prefixes
+        _parse_rows(metadata, select_rows(rows, plans, plan, strict=False), plan, mandatory, strict=False)
+        for plan in plans
     ]
+
 
 PREREQUISITE_NOTE = re.compile(
     r"(?:Requirements for participation:|Zulassungsvoraussetzung:)\s*"
@@ -287,7 +463,9 @@ PREREQUISITE_NOTE = re.compile(
 )
 
 
-def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
+def _parse_rows(metadata, rows, plan: Plan, mandatory, *, strict):
+    program, source_spo = plan.program, plan.spo
+    shared_numbers = len(metadata["plans"]) > 1
     counts = Counter(row.exam_number for row in rows)
     payload = {
         "program_code": program, "spo_version": source_spo,
@@ -309,7 +487,7 @@ def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
         if row in practice_set:
             continue
         status, reason, exam = classify(row, source_spo, counts[row.exam_number] > 1, mandatory, program)
-        if not mandatory and row.source_numbers and not row.exam_number:
+        if shared_numbers and row.source_numbers and not row.exam_number and status == "review":
             reason = (
                 "no official exam number for the selected SPO" if strict
                 else "no unambiguous exam number matching the source legend and selected SPO"
@@ -352,6 +530,10 @@ def _parse_rows(metadata, rows, program, source_spo, mandatory, *, strict):
         if row not in used_practices:
             payload["review"].append({**asdict(row), "reason": "BZV could not be linked to an importable final exam"})
     if not strict:
+        payload["program_name"] = PROGRAM_NAMES[program]
+        payload["warnings"] = [
+            text for target, text in metadata.get("warnings", []) if target in (None, (program, source_spo))
+        ]
         payload["source_row_count"] = len(rows)
         payload["is_mandatory"] = mandatory
         payload["prerequisite_rows"] = [
