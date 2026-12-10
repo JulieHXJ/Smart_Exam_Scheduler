@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { isDemo } from "@/lib/demo";
 import { exams, rooms } from "@/features/planning/mock-data";
-import { nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceData, type RegistrationDecision, type Term } from "./model";
+import { mergeTags, nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceChange, type ReferenceData, type RegistrationDecision, type Term, type UndoResult, UNDO_LIMIT } from "./model";
 import { generateProposal, getPendingEvents, sittingProblems } from "./scheduling";
 
 const sampleData: ReferenceData = {
@@ -32,6 +32,19 @@ export function referenceKey(kind: keyof ReferenceData, row: ReferenceData[keyof
   return row.code;
 }
 
+type ReferenceKind = keyof ReferenceData;
+type ReferenceRow = ReferenceData[ReferenceKind][number];
+
+/** The rows of one kind that differ between two reference states, as changes from old to new. */
+function diffReference(kind: ReferenceKind, before: ReferenceData, after: ReferenceData): ReferenceChange[] {
+  const previous = new Map<string, ReferenceRow>(before[kind].map((row) => [referenceKey(kind, row), row]));
+  return after[kind].flatMap((row) => {
+    const key = referenceKey(kind, row);
+    const old = previous.get(key);
+    return old && JSON.stringify(old) === JSON.stringify(row) ? [] : [{ key, before: old, after: row }];
+  });
+}
+
 type WorkspaceStore = {
   reference: ReferenceData;
   referenceRevision: number;
@@ -41,7 +54,8 @@ type WorkspaceStore = {
   createCycle: (term: Term, year: number, constraints: Constraints) => string;
   importData: (batch: ImportBatch, filename: string, cycleId?: string, audit?: ImportAudit) => void;
   referenceImportUndo?: { id: string; reference: ReferenceData };
-  undoReferenceImport: (id: string) => void;
+  /** Undo reference imports, newest first. Rows changed since an import are kept. */
+  undoImports: (ids: string[]) => UndoResult;
   undoRegistrationImport: (cycleId: string) => void;
   editReference: (previous: EditableReference, updated: EditableReference) => string | undefined;
   setRegistrationDecision: (cycleId: string, code: string, decision: RegistrationDecision) => void;
@@ -93,7 +107,10 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
         const reference = { ...state.reference };
         switch (batch.kind) {
           case "exams":
-            reference.exams = upsert(reference.exams, batch.rows, (exam) => JSON.stringify([exam.code, exam.program, exam.spo]));
+            reference.exams = upsert(reference.exams, batch.rows.map((exam) => {
+              const existing = reference.exams.find((item) => referenceKey("exams", item) === referenceKey("exams", exam));
+              return { ...exam, tags: mergeTags(existing?.tags, exam.tags) };
+            }), (exam) => referenceKey("exams", exam));
             break;
           case "mappings":
             reference.mappings = upsert(reference.mappings, batch.rows, (mapping) => mapping.code);
@@ -105,22 +122,55 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
             reference.history = upsert(reference.history, batch.rows, (entry) => JSON.stringify(Object.values(entry)));
             break;
         }
-        const record = { id: crypto.randomUUID(), file, kind: batch.kind, count: batch.rows.length, date: new Date().toISOString(), audit };
+        const record = {
+          id: crypto.randomUUID(), file, kind: batch.kind, count: batch.rows.length, date: new Date().toISOString(), audit,
+          changes: diffReference(batch.kind, state.reference, reference),
+        };
         return {
-          reference, referenceRevision: state.referenceRevision + 1, imports: [record, ...state.imports],
-          referenceImportUndo: { id: record.id, reference: state.reference },
+          reference, referenceRevision: state.referenceRevision + 1,
+          imports: [record, ...state.imports].map((item, index) =>
+            index >= UNDO_LIMIT && item.changes ? { ...item, changes: undefined } : item),
+          referenceImportUndo: undefined,
         };
       });
     },
-    undoReferenceImport: (id) => {
+    undoImports: (ids) => {
       const { referenceImportUndo, imports, referenceRevision } = get();
-      if (referenceImportUndo?.id !== id) return;
+      const reference = { ...get().reference };
+      const result: UndoResult = { undone: 0, restored: 0, kept: 0 };
+      const undone = new Set<string>();
+      // imports is newest first, so later imports are rolled back before earlier ones.
+      for (const record of imports) {
+        if (!ids.includes(record.id) || record.undone || record.kind === "registrations") continue;
+        const kind = record.kind;
+        // Imports saved before change tracking: the last one can still be undone from its snapshot.
+        const changes = record.changes ?? (referenceImportUndo?.id === record.id
+          ? diffReference(kind, referenceImportUndo.reference, reference) : undefined);
+        if (!changes) continue;
+        let rows: ReferenceRow[] = reference[kind];
+        for (const change of changes) {
+          const index = rows.findIndex((row) => referenceKey(kind, row) === change.key);
+          if (index < 0 || JSON.stringify(rows[index]) !== JSON.stringify(change.after)) {
+            result.kept += 1;
+            continue;
+          }
+          rows = change.before
+            ? rows.map((row, position) => position === index ? change.before! : row)
+            : rows.filter((_, position) => position !== index);
+          result.restored += 1;
+        }
+        Object.assign(reference, { [kind]: rows });
+        undone.add(record.id);
+        result.undone += 1;
+      }
+      if (!undone.size) return result;
       set({
-        reference: referenceImportUndo.reference,
+        reference,
         referenceRevision: referenceRevision + 1,
-        imports: imports.map((record) => record.id === id ? { ...record, undone: true } : record),
-        referenceImportUndo: undefined,
+        imports: imports.map((record) => undone.has(record.id) ? { ...record, undone: true, changes: undefined } : record),
+        referenceImportUndo: referenceImportUndo && undone.has(referenceImportUndo.id) ? undefined : referenceImportUndo,
       });
+      return result;
     },
     undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
       ...cycle, registrations: cycle.registrationImport.previous, registrationConflicts: cycle.registrationImport.previousConflicts,

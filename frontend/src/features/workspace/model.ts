@@ -15,7 +15,19 @@ export type ExamDefinition = {
   estimate?: number;
   secondExaminer?: string;
   page?: number;
+  /** Labels such as the full name of the major, e.g. "Systems Engineering". */
+  tags?: string[];
 };
+
+/** Split "Systems Engineering, Wirtschaftsinformatik" into distinct labels. */
+export function parseTags(value: string) {
+  return [...new Set(value.split(/[,;]/).map((tag) => tag.trim()).filter(Boolean))];
+}
+
+export function mergeTags(...lists: (string[] | undefined)[]) {
+  const tags = [...new Set(lists.flatMap((list) => list ?? []))];
+  return tags.length ? tags : undefined;
+}
 export type StudyPlanReviewRow = Omit<ExamDefinition, "format" | "duration"> & {
   id: string;
   sourceCode: string;
@@ -95,6 +107,7 @@ export type ExamEvent = {
   code: string;
   title: string;
   programs: string[];
+  tags?: string[];
   cohorts?: ExamCohort[];
   examiner: string;
   secondExaminer?: string;
@@ -188,11 +201,29 @@ export type ImportAudit = {
   manuallyApproved?: string[];
 };
 
+/** One row an import added (no before) or replaced. Undo restores before while the row still equals after. */
+export type ReferenceChange = {
+  key: string;
+  before?: ReferenceData[keyof ReferenceData][number];
+  after: ReferenceData[keyof ReferenceData][number];
+};
+
 export type ImportRecord = {
   id: string; file: string; kind: ImportKind; count: number; date: string;
   audit?: ImportAudit;
   undone?: boolean;
+  changes?: ReferenceChange[];
 };
+
+export type UndoResult = { undone: number; restored: number; kept: number };
+
+/** Undo data is kept for this many of the most recent imports, to bound browser storage. */
+export const UNDO_LIMIT = 20;
+
+/** Rows of an import that were neither imported nor approved: review rows plus excluded rows. */
+export function leftOutCount(audit?: ImportAudit, approved = audit?.manuallyApproved?.length ?? 0) {
+  return Math.max(0, (audit?.review?.length ?? 0) + (audit?.excluded?.length ?? 0) - approved);
+}
 
 export function termLabel(term: Term, year: number) {
   return term === "WS" ? `WS ${year}/${String(year + 1).slice(-2)}` : `SS ${year}`;
