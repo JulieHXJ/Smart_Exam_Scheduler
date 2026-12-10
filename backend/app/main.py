@@ -10,8 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import router
 
 app = FastAPI(
-    title="Smart Exam Scheduler API",
-    description="Backend API for the THA Smart Exam Scheduler project.",
+    title="PrufPlan API",
+    description="Backend API for PrufPlan, the THA exam scheduler.",
     version="0.1.0",
 )
 
@@ -23,7 +23,7 @@ def health_check():
 @app.get("/info")
 def project_info():
     return {
-        "project": "Smart Exam Scheduler",
+        "project": "PrufPlan",
         "faculty": "Faculty of Computer Science",
         "version": "0.1.0",
         "status": "development",
