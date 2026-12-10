@@ -324,7 +324,7 @@ export const german: Readonly<Record<string, string>> = {
   "Preview import": "Importvorschau",
   "Reading file…": "Datei wird gelesen …",
   "Read file": "Datei einlesen",
-  "School exports need the connected Smart Exam app. The public demo accepts the prepared CSV template.": "Für Exporte der Hochschule benötigen Sie Smart Exam mit Serveranbindung. Die öffentliche Demo akzeptiert die vorbereitete CSV-Vorlage.",
+  "School exports need the connected PrufPlan app. The public demo accepts the prepared CSV template.": "Für Exporte der Hochschule benötigen Sie PrufPlan mit Serveranbindung. Die öffentliche Demo akzeptiert die vorbereitete CSV-Vorlage.",
   "This file could not be read.": "Die Datei konnte nicht gelesen werden.",
   "This sheet could not be imported.": "Das Tabellenblatt konnte nicht importiert werden.",
   "An exam with this number, programme and SPO is already selected.": "Eine Prüfung mit dieser Nummer, diesem Studiengang und dieser SPO ist bereits ausgewählt.",

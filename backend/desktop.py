@@ -13,7 +13,7 @@ from platformdirs import user_config_dir
 APP_NAME = "SmartExam"
 CONFIG_DIR = Path(user_config_dir(APP_NAME, appauthor=False))
 CONFIG_FILE = CONFIG_DIR / "config.env"
-CONFIG_TEMPLATE = """# SmartExam desktop settings. Replace the blank values before signing in.
+CONFIG_TEMPLATE = """# PrufPlan desktop settings. Replace the blank values before signing in.
 ALLOWED_ADMIN_EMAIL=
 ALLOWED_TEST_EMAIL=
 
@@ -81,7 +81,7 @@ def main() -> None:
     wait_until_up(port)
 
     webview.create_window(
-        "SmartExam", f"http://127.0.0.1:{port}", width=1440, height=900, min_size=(1100, 700)
+        "PrufPlan", f"http://127.0.0.1:{port}", width=1440, height=900, min_size=(1100, 700)
     )
     webview.start()  # blocks until the window is closed
     server.should_exit = True

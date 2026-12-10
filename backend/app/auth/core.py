@@ -53,7 +53,7 @@ def _send_brevo(email, subject, body):
         raise RuntimeError("Brevo requires BREVO_API_KEY and BREVO_SENDER_EMAIL")
     html_body = escape(body).replace("\n", "<br>")
     payload = {
-        "sender": {"email": sender, "name": "Smart Exam"},
+        "sender": {"email": sender, "name": "PrufPlan"},
         "to": [{"email": email}],
         "subject": subject,
         "textContent": body,
@@ -75,7 +75,7 @@ def _send_brevo(email, subject, body):
         raise RuntimeError("Could not reach Brevo to send the sign-in email") from None
 
 def send_code(email, code):
-    subject = "Smart Exam sign-in code"
+    subject = "PrufPlan sign-in code"
     body = f"Your sign-in code is: {code}\nIt expires in 5 minutes.\n"
     transport = os.getenv("EMAIL_TRANSPORT", "smtp").strip().lower()
     if transport == "brevo":
@@ -85,7 +85,7 @@ def send_code(email, code):
         raise RuntimeError("EMAIL_TRANSPORT must be smtp or brevo")
     host = os.getenv("SMTP_HOST", "localhost")
     port = int(os.getenv("SMTP_PORT", "1025"))
-    sender = os.getenv("SMTP_FROM", "Smart Exam <login@example.invalid>")
+    sender = os.getenv("SMTP_FROM", "PrufPlan <login@example.invalid>")
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = email
