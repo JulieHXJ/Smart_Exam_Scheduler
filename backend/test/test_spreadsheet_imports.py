@@ -201,7 +201,7 @@ def test_mapping_preview_preserves_known_number_and_ambiguous_scoped_candidates(
 
 def test_study_plan_preview_links_named_practice_described_as_coursework(monkeypatch):
     metadata = {
-        "program_code": "IN", "spo_version": "2019", "kind": "compulsory",
+        "program_code": "IN", "plans": [study_plan_pdf.Plan("IN", "2019")], "kind": "compulsory",
         "source_file": "study-plan.pdf", "source_term": "WS 2026/27",
     }
     courses = [
@@ -224,7 +224,7 @@ def test_study_plan_preview_links_named_practice_described_as_coursework(monkeyp
 def test_study_plan_preview_returns_manual_review_metadata(monkeypatch):
     def pdf_rows(path, filename):
         return {
-            "program_code": "BIS", "spo_version": "2025", "kind": "compulsory",
+            "program_code": "BIS", "plans": [study_plan_pdf.Plan("BIS", "2025")], "kind": "compulsory",
             "source_file": filename, "source_term": "WS 2026/27",
         }, [
             study_plan_pdf.SourceRow(
