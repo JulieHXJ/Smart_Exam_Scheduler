@@ -47,6 +47,7 @@ def preview(
             for document in documents:
                 program, spo = document["program_code"], document["spo_version"]
                 prefix = f"{program} SPO {spo}"
+                tags = [document["program_name"]]
                 counts = (
                     len(document["exams"]), len(document["review"]),
                     len(document["excluded"]), len(document["prerequisite_rows"]),
@@ -55,6 +56,7 @@ def preview(
                     f"{prefix}: {document['source_row_count']} source rows · {counts[0]} ready · "
                     f"{counts[1]} review · {counts[2]} excluded · {counts[3]} BZV rows."
                 )
+                notes.extend(warning for warning in document["warnings"] if warning not in notes)
                 for status, items in (("ready", document["exams"]), ("review", document["review"]),
                                       ("excluded", document["excluded"]), ("prerequisites", document["prerequisite_rows"])):
                     for item in items:
@@ -76,7 +78,7 @@ def preview(
                         "id": f"review-{len(review_rows) + 1}",
                         "code": code if code.isascii() and code.isdecimal() else "",
                         "sourceCode": code or item.get("source_numbers", ""),
-                        "title": normalized(item["title"]), "program": program, "spo": spo,
+                        "title": normalized(item["title"]), "program": program, "spo": spo, "tags": tags,
                         "semester": str(item["semester"] or ""),
                         "requirement": "Mandatory" if document["is_mandatory"] else "Elective",
                         "examiner": normalized(item["first_examiner"]),
@@ -86,7 +88,7 @@ def preview(
                     })
                 for exam in document["exams"]:
                     rows.append({
-                        "code": exam["exam_number"], "title": exam["title"], "program": program, "spo": spo,
+                        "code": exam["exam_number"], "title": exam["title"], "program": program, "spo": spo, "tags": tags,
                         "semester": str(exam["recommended_semester"] or ""),
                         "requirement": "Mandatory" if exam["is_mandatory"] else "Elective",
                         "format": exam["exam_type"], "duration": exam["duration_minutes"],
