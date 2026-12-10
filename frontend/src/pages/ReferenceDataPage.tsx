@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/features/auth/store";
 import { EditReferenceDialog } from "@/features/workspace/EditReferenceDialog";
 import { ExamList } from "@/features/workspace/ExamList";
+import { RoomList } from "@/features/workspace/RoomList";
 import { ImportHistory } from "@/features/workspace/ImportHistory";
 import { ImportDialog } from "@/features/workspace/ImportDialog";
 import { Notice } from "@/features/workspace/fields";
@@ -20,8 +21,7 @@ const VIEWS = [{ id: "exams", label: "Exam list" }, { id: "mappings", label: "Ex
 
 type View = (typeof VIEWS)[number]["id"];
 type Sort = { column: number; direction: "ascending" | "descending" };
-const sortableColumns: Record<View, number[]> = { exams: [], mappings: [1, 3], rooms: [0, 2], history: [] };
-const numericColumns: Record<View, number[]> = { exams: [], mappings: [], rooms: [1], history: [] };
+const sortableColumns: Record<View, number[]> = { exams: [], mappings: [1, 3], rooms: [], history: [] };
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 function compareText(left: string, right: string, direction: Sort["direction"]) {
@@ -40,22 +40,13 @@ export function ReferenceDataPage() {
   const role = useAuth((state) => state.user?.role);
   const canEdit = isDemo || role === "admin";
   const view = VIEWS.find((item) => item.id === params.get("view"))?.id ?? "exams";
-  const sort: Sort | undefined = sorts[view] ?? (view === "history" ? undefined
-    : { column: view === "rooms" ? 0 : 1, direction: "ascending" });
+  const sort: Sort | undefined = sorts[view] ?? (view === "mappings" ? { column: 1, direction: "ascending" } : undefined);
   let headers: string[];
   let records: {
     id: string; cells: ReactNode[]; edit: EditableReference; name: string;
     sortValues?: Record<number, string>;
   }[];
-  if (view === "rooms") {
-    headers = ["Room", "Default capacity", "Equipment", "Digital"];
-    records = reference.rooms.map((room) => ({
-      id: room.code, edit: { kind: "rooms", row: room }, name: room.name,
-      sortValues: { 0: room.code.trim() || room.name.trim(), 2: room.equipment.trim() },
-      cells: [room.code.toLowerCase() === room.name.toLowerCase() ? room.name : `${room.name} (${room.code})`,
-        room.capacity, room.equipment || "—", room.digital ? t("Yes") : "—"],
-    }));
-  } else if (view === "history") {
+  if (view === "history") {
     headers = ["Semester", "Exam", "Exam code", "Study group", "Date", "Start", "Room / format"];
     records = reference.history.map((item) => ({
       id: referenceKey("history", item), edit: { kind: "history", row: item }, name: item.title || item.code, cells: [
@@ -86,6 +77,7 @@ export function ReferenceDataPage() {
       };
     });
   } else {
+    // Exams and rooms render as clickable lists below.
     headers = [];
     records = [];
   }
@@ -112,16 +104,16 @@ export function ReferenceDataPage() {
         {t(item.label)}
       </NavLink>)}
     </nav>
-    {view === "exams" ? <ExamList canEdit={canEdit} /> : records.length ? <div className="overflow-hidden rounded-lg border bg-card">
+    {view === "exams" ? <ExamList canEdit={canEdit} /> : view === "rooms" ? <RoomList canEdit={canEdit} /> : records.length ? <div className="overflow-hidden rounded-lg border bg-card">
       <Table>
         <TableHeader><TableRow>{headers.map((header, column) => {
           if (!sortableColumns[view].includes(column)) {
-            return <TableHead key={header} scope="col" className={cn(numericColumns[view].includes(column) && "text-right")}>{t(header)}</TableHead>;
+            return <TableHead key={header} scope="col">{t(header)}</TableHead>;
           }
           const direction = sort?.column === column ? sort.direction : undefined;
           const next = direction === "ascending" ? "descending" : "ascending";
           const Icon = direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowDownUp;
-          const label = t(view === "rooms" && column === 0 ? "building and room code" : header);
+          const label = t(header);
           const sortLabel = t("Sort by {label}, {direction}", { label, direction: t(next) });
           return <TableHead key={header} scope="col" aria-sort={direction}>
             <Button type="button" variant="ghost" size="sm" className="-ml-2 h-8 gap-1 px-2 text-sm font-medium"
@@ -132,7 +124,7 @@ export function ReferenceDataPage() {
           </TableHead>;
         })}{canEdit && <TableHead scope="col">{t("Actions")}</TableHead>}</TableRow></TableHeader>
         <TableBody>{records.map((record) => <TableRow key={record.id}>{record.cells.map((cell, index) =>
-          <TableCell key={index} className={cn(index === 0 && "font-medium", numericColumns[view].includes(index) && "text-right tabular-nums")}>{cell}</TableCell>,
+          <TableCell key={index} className={cn(index === 0 && "font-medium")}>{cell}</TableCell>,
         )}{canEdit && <TableCell><Button size="sm" variant="outline" aria-label={t("Edit {name}", { name: record.name })}
           onClick={() => setEditing(record.edit)}><Pencil /> {t("Edit")}</Button></TableCell>}</TableRow>)}</TableBody>
       </Table>
