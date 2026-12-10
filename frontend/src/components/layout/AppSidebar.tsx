@@ -30,7 +30,7 @@ type NavItem = { title: string; to: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { title: "Home", to: "/", icon: House },
-  { title: "Reference Data", to: "/reference-data", icon: Database },
+  { title: "Reference data", to: "/reference-data", icon: Database },
   { title: "Planning", to: "/planning", icon: FileText },
   { title: "Schedule", to: "/schedule", icon: CalendarDays },
 ];
@@ -72,9 +72,9 @@ export function AppSidebar() {
         <SidebarFooter className="gap-3">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("New Planning Cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
+              <SidebarMenuButton tooltip={t("New planning cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
                 onClick={() => { setOpenMobile(false); setCreating(true); }}>
-                <Plus /><span>{t("New Planning Cycle")}</span>
+                <Plus /><span>{t("New planning cycle")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

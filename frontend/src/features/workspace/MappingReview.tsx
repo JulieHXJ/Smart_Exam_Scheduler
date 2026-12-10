@@ -32,7 +32,7 @@ function ExamNumber({ side, endpoint, exams, value, disabled, onChange }: {
       {orderedOptions.map((exam) => <option key={exam.code} value={exam.code}>{exam.title}</option>)}
     </datalist>
     {!endpoint.code && endpoint.workbookCode && <p className="text-xs text-muted-foreground">{t("Workbook value:")} {endpoint.workbookCode}</p>}
-    {!!endpoint.candidates.length && !endpoint.code && <p className="text-xs text-muted-foreground">{t("Matching numbers in Exam List:")} {endpoint.candidates.join(", ")}
+    {!!endpoint.candidates.length && !endpoint.code && <p className="text-xs text-muted-foreground">{t("Matching numbers in the exam list:")} {endpoint.candidates.join(", ")}
     </p>}
   </div>;
 }
@@ -74,7 +74,7 @@ export function MappingReview({ row, exams, approved, onApprove, onRemove }: {
     {code && code === sharedCode && <Notice>{t("Both entries already use the same exam number.")}</Notice>}
     {/^\d+$/.test(code) && /^\d+$/.test(sharedCode) && code !== sharedCode
       && (!hasExam(code, source) || !hasExam(sharedCode, target))
-      && <Notice>{t("One or both exam numbers are missing from the matching programme and SPO in Exam List.")}</Notice>}
+      && <Notice>{t("One or both exam numbers are missing from the matching programme and SPO in the exam list.")}</Notice>}
     {error && <Notice error>{t(error)}</Notice>}
     <div className="flex items-center gap-2">
       {approved ? <>

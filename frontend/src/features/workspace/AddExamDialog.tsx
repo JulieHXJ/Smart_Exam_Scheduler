@@ -16,7 +16,7 @@ export function AddExamDialog({ proposal, onAdd, onClose }: {
   const [error, setError] = useState("");
   return <Dialog open onOpenChange={onClose}>
     <DialogContent>
-      <DialogHeader><DialogTitle>{t("Add Exam")}</DialogTitle>
+      <DialogHeader><DialogTitle>{t("Add exam")}</DialogTitle>
         <DialogDescription>{t("Add an exam to this cycle. You can assign it from Unscheduled Exams.")}</DialogDescription>
       </DialogHeader>
       <form className="grid gap-3" onSubmit={(e) => {
