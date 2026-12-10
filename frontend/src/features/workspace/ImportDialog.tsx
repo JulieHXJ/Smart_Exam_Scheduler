@@ -122,7 +122,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         throw new Error(t("This CSV is missing the required columns: {columns}.", { columns: REQUIRED_COLUMNS[kind].join(", ") }));
       }
       if (isDemo) {
-        throw new Error("School exports need the connected Smart Exam app. The public demo accepts the prepared CSV template.");
+        throw new Error("School exports need the connected PrufPlan app. The public demo accepts the prepared CSV template.");
       }
 
       const data = new FormData();
