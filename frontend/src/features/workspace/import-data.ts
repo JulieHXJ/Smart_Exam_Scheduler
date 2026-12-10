@@ -2,11 +2,11 @@ import { format, isValid, parseISO } from "date-fns";
 import { parseTags, type ImportBatch, type ImportKind } from "./model";
 
 export const IMPORT_LABELS: Record<ImportKind, string> = {
-  exams: "Study Plans",
-  mappings: "Exam Mappings",
+  exams: "Study plans",
+  mappings: "Exam mappings",
   rooms: "Rooms",
-  history: "Historical Schedules",
-  registrations: "Exam Registrations",
+  history: "Historical schedules",
+  registrations: "Exam registrations",
 };
 
 export const IMPORT_COLUMNS: Record<ImportKind, string> = {

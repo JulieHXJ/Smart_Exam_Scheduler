@@ -32,7 +32,7 @@ export function SchedulePage() {
         <p className="mt-1 text-sm text-muted-foreground">{t("Confirmed examination schedules by semester.")}</p></div>
       {cycle && proposal && <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline"><Link to={`/planning/${cycle.id}?proposal=${proposal.id}`}>{t("Open in Planning")}</Link></Button>
-        <Button variant="outline" className="text-destructive" onClick={() => setDeletion({
+        <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeletion({
           cycleId: cycle.id, proposalId: proposal.id, label: `${termLabel(cycle.term, cycle.year)} · v${proposal.version}`,
         })}><Trash2 /> {t("Delete confirmed schedule")}</Button>
       </div>}

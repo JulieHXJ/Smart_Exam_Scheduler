@@ -228,7 +228,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
       <DialogHeader className="gap-4 border-b p-6 pb-0">
         <div className="grid gap-1">
-          <DialogTitle>{cycle ? t("Import Registrations") : t("Import Reference Data")}</DialogTitle>
+          <DialogTitle>{cycle ? t("Import registrations") : t("Import reference data")}</DialogTitle>
           <DialogDescription>{file && step !== "file" ? file.name : automatic
             ? t("Choose a file and check the preview before applying it.")
             : kind === "exams" && !isDemo
@@ -351,7 +351,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         </>}
 
         {step === "review" && batch?.kind === "mappings" && !!reviewCount && <>
-          <p className="text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing Exam List entries become active once both entries are imported.")}</p>
+          <p className="text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing exam list entries become active once both entries are imported.")}</p>
           <p className="text-sm font-medium tabular-nums">{t("{selected} of {total} approved", { selected: approvedMappings.length, total: reviewCount })}</p>
           <div className="grid gap-3">
             {batch.reviewRows?.map((row) => <MappingReview key={row.id} row={row} exams={reference.exams}
