@@ -4,7 +4,10 @@ import pytest
 
 from app.imports import study_plan_pdf as parser
 from app.imports.study_plan import StudyPlanInput, validate_references
-from app.imports.study_plan_pdf import SourceRow, classify, parse_study_plan, select_elective_rows, table_rows
+from app.imports.study_plan_pdf import Plan, SourceRow, choose_plan, classify, parse_study_plan, select_rows, table_rows
+
+
+IIS_PLANS = [Plan("IIS", "2024", "9875"), Plan("IIS", "2021", "9775")]
 
 
 def test_subpoint_coordinates_stay_in_one_row():
@@ -28,9 +31,9 @@ def test_iis2021_database_bzv_matches_german_note_and_bilingual_title(monkeypatc
         2, 2, "Praktikum Datenbanksysteme\n(Database Systems)", "9770051", "", "",
         "Praktikum", "mit Erfolg/ohne Erfolg", "",
     )
-    metadata = {"kind": "compulsory", "spo_version": "2021",
+    metadata = {"kind": "compulsory", "plans": [Plan("IIS", "2021")],
                 "source_file": "test.pdf", "source_term": "Wintersemester 2026/2027"}
-    monkeypatch.setattr(parser, "read_pdf", lambda _: (metadata, [exam, bzv]))
+    monkeypatch.setattr(parser, "_read_pdf", lambda *_: (metadata, [exam, bzv]))
     document = StudyPlanInput.model_validate(parse_study_plan(Path("test.pdf"), "2021"))
     assert validate_references(document) == []
     assert document.exams[0].duration_minutes == 90
@@ -42,9 +45,8 @@ def test_elective_spo_comes_from_legend_not_cell_order(monkeypatch, spo, number)
     row = SourceRow(2, None, "Example", "9775212, 9875350", "", "",
                     "Written examination, 60 minutes", "", "")
     metadata = {"kind": "elective", "source_file": "test.pdf",
-                "source_term": "winter semester 2026/2027",
-                "prefixes": {"2024": "9875", "2021": "9775"}}
-    monkeypatch.setattr(parser, "read_pdf", lambda _: (metadata, [row]))
+                "source_term": "winter semester 2026/2027", "plans": IIS_PLANS}
+    monkeypatch.setattr(parser, "_read_pdf", lambda *_: (metadata, [row]))
     doc = StudyPlanInput.model_validate(parse_study_plan(Path("test.pdf"), spo))
     assert doc.spo_version == spo
     assert doc.exams[0].exam_number == number
@@ -56,9 +58,8 @@ def test_elective_number_for_other_spo_is_retained_for_review(monkeypatch):
     row = SourceRow(2, None, "Old elective", "9775133", "", "",
                     "Written examination, 60 minutes", "", "")
     metadata = {"kind": "elective", "source_file": "test.pdf",
-                "source_term": "winter semester 2026/2027",
-                "prefixes": {"2024": "9875", "2021": "9775"}}
-    monkeypatch.setattr(parser, "read_pdf", lambda _: (metadata, [row]))
+                "source_term": "winter semester 2026/2027", "plans": IIS_PLANS}
+    monkeypatch.setattr(parser, "_read_pdf", lambda *_: (metadata, [row]))
     payload = parse_study_plan(Path("test.pdf"), "2024")
     assert payload["exams"] == []
     assert payload["review"][0]["source_numbers"] == "9775133"
@@ -68,12 +69,12 @@ def test_elective_number_for_other_spo_is_retained_for_review(monkeypatch):
 def test_ambiguous_or_unknown_elective_numbers_are_errors(cell):
     row = SourceRow(1, None, "Example", cell, "", "", "Written examination, 60 minutes", "", "")
     with pytest.raises(ValueError):
-        select_elective_rows([row], {"prefixes": {"2024": "9875", "2021": "9775"}}, "2024")
+        select_rows([row], IIS_PLANS, IIS_PLANS[0], strict=True)
 
 
 def test_unlisted_spo_is_rejected():
-    with pytest.raises(ValueError, match="not in the elective PDF legend"):
-        select_elective_rows([], {"prefixes": {"2021": "9775"}}, "2025")
+    with pytest.raises(ValueError, match="select one programme and SPO"):
+        choose_plan(IIS_PLANS, "2025", None)
 
 
 def test_portfolio_written_component_is_not_silently_scheduled():
