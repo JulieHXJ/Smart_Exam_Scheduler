@@ -18,7 +18,7 @@ export function HomePage() {
     <div className="grid items-start gap-4 md:grid-cols-2">
       <section className="grid gap-4 rounded-xl border bg-card p-5">
         <h2 className="flex items-center gap-2 font-medium"><CalendarDays className="size-4 text-muted-foreground" /> {t("Planning cycles")}</h2>
-        {cycles.length === 0 && <p className="text-sm text-muted-foreground">{t("Use New Planning Cycle in the sidebar to create a cycle.")}</p>}
+        {cycles.length === 0 && <p className="text-sm text-muted-foreground">{t("Use “New planning cycle” in the sidebar to create a cycle.")}</p>}
         {[...cycles].reverse().map((cycle) => <Link className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted"
           to={`/planning/${cycle.id}`} key={cycle.id}>{termLabel(cycle.term, cycle.year)}<ArrowUpRight className="size-4" /></Link>)}
       </section>

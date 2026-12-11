@@ -77,8 +77,8 @@ function CalendarExam({ proposal, sitting, onInspect, changed }: {
   const hasIssue = sittingProblems(proposal, sitting).length > 0;
   const labels = sittingRuleLabels(event.sittingRules?.[sitting.number], t);
   return <button type="button" onClick={() => onInspect(event, sitting.number)}
-    className={cn("relative grid gap-1 rounded-md border bg-card py-2 pr-2 pl-3 text-left text-xs transition-colors before:absolute before:inset-y-2 before:left-1 before:w-0.5 before:rounded-full before:bg-brand hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-      changed && "ring-2 ring-brand",
+    className={cn("relative grid gap-1 rounded-md border bg-card py-2 pr-2 pl-3 text-left text-xs transition-colors before:absolute before:inset-y-2 before:left-1 before:w-0.5 before:rounded-full before:bg-border hover:bg-hover active:bg-pressed focus-visible:ring-2 focus-visible:ring-ring",
+      changed && "ring-2 ring-brand before:bg-brand",
       hasIssue && "border-destructive/40 bg-destructive/5 before:bg-destructive hover:bg-destructive/10",
     )}>
     <span className="flex items-start gap-1 font-medium">

@@ -18,6 +18,26 @@
     --color-sidebar-muted: var(--sidebar-muted);
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
+    --color-brand-hover: var(--brand-hover);
+    --color-brand-pressed: var(--brand-pressed);
+    --color-brand-soft: var(--brand-soft);
+    --color-brand-ink: var(--brand-ink);
+    --color-teal: var(--teal);
+    --color-teal-soft: var(--teal-soft);
+    --color-teal-ink: var(--teal-ink);
+    --color-amber: var(--amber);
+    --color-amber-soft: var(--amber-soft);
+    --color-amber-ink: var(--amber-ink);
+    --color-label-soft: var(--label-soft);
+    --color-label-ink: var(--label-ink);
+    --color-hover: var(--hover);
+    --color-pressed: var(--pressed);
+    --color-sidebar-hover: var(--sidebar-hover);
+    --color-sidebar-pressed: var(--sidebar-pressed);
+    --color-sidebar-selected: var(--sidebar-selected);
+    --color-sidebar-selected-hover: var(--sidebar-selected-hover);
+    --color-sidebar-selected-foreground: var(--sidebar-selected-foreground);
+    --color-sidebar-selected-icon: var(--sidebar-selected-icon);
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --default-transition-duration: 150ms;
     --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
@@ -57,6 +77,24 @@
   /* THA brand: Torch Red #FF0350, black, white. Neutrals are plain graphite. */
   --brand: #ff0350;
   --brand-foreground: #ffffff;
+  /* Colour system: every accent has a soft fill, hover and pressed steps and an ink
+     shade dark enough for text (4.5:1 or better on the surface it sits on).
+     Crimson marks brand and selection, teal marks ready or done, amber needs attention. */
+  --brand-hover: #e6004a;
+  --brand-pressed: #c70040;
+  --brand-soft: rgb(255 3 80 / 0.08);
+  --brand-ink: #cc0040;
+  --teal: #0d9488;
+  --teal-soft: rgb(13 148 136 / 0.1);
+  --teal-ink: #0f766e;
+  --amber: #d97706;
+  --amber-soft: rgb(217 119 6 / 0.1);
+  --amber-ink: #b45309;
+  /* Labels (a major, a category): steel blue, so they never read as success or error. */
+  --label-soft: rgb(46 94 134 / 0.1);
+  --label-ink: #2e5e86;
+  --hover: #f5f5f5;
+  --pressed: #ebebeb;
   --background: #ffffff;
   --foreground: #171717;
   --card: #ffffff;
@@ -90,9 +128,29 @@
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgb(237 237 237 / 0.08);
   --sidebar-ring: #ff0350;
+  --sidebar-hover: #1d1d1f;
+  --sidebar-pressed: #28282b;
+  --sidebar-selected: rgb(255 3 80 / 0.16);
+  --sidebar-selected-hover: rgb(255 3 80 / 0.22);
+  --sidebar-selected-foreground: #ffffff;
+  --sidebar-selected-icon: #ff4d7e;
 }
 
 .dark {
+  --brand-hover: #ff2a6b;
+  --brand-pressed: #e0004a;
+  --brand-soft: rgb(255 3 80 / 0.16);
+  --brand-ink: #ff4d7e;
+  --teal: #2dd4bf;
+  --teal-soft: rgb(45 212 191 / 0.14);
+  --teal-ink: #5eead4;
+  --amber: #fbbf24;
+  --amber-soft: rgb(251 191 36 / 0.14);
+  --amber-ink: #fcd34d;
+  --label-soft: rgb(125 176 222 / 0.14);
+  --label-ink: #9cc3e6;
+  --hover: #1e1e20;
+  --pressed: #27272a;
   --background: #141415;
   --foreground: #ededed;
   --card: #19191b;
@@ -125,6 +183,12 @@
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgb(237 237 237 / 0.08);
   --sidebar-ring: #ff0350;
+  --sidebar-hover: #1b1b1d;
+  --sidebar-pressed: #252528;
+  --sidebar-selected: rgb(255 3 80 / 0.18);
+  --sidebar-selected-hover: rgb(255 3 80 / 0.24);
+  --sidebar-selected-foreground: #ffffff;
+  --sidebar-selected-icon: #ff4d7e;
 }
 
 @layer base {
@@ -136,6 +200,21 @@
     }
   html {
     @apply font-sans;
+    }
+  /* Disclosures: a chevron that turns instead of the browser's triangle */
+  summary {
+    @apply flex cursor-pointer list-none items-center gap-2;
+    }
+  summary::-webkit-details-marker {
+    display: none;
+    }
+  summary::before {
+    @apply size-4 shrink-0 bg-muted-foreground transition-transform duration-150;
+    content: "";
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+  details[open] > summary::before {
+    transform: rotate(90deg);
     }
   /* One icon stroke across the app */
   .lucide {

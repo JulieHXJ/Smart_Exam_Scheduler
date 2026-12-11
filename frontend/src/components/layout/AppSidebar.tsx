@@ -30,7 +30,7 @@ type NavItem = { title: string; to: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
   { title: "Home", to: "/", icon: House },
-  { title: "Reference Data", to: "/reference-data", icon: Database },
+  { title: "Reference data", to: "/reference-data", icon: Database },
   { title: "Planning", to: "/planning", icon: FileText },
   { title: "Schedule", to: "/schedule", icon: CalendarDays },
 ];
@@ -56,7 +56,7 @@ export function AppSidebar() {
                   <SidebarMenuButton
                     asChild
                     tooltip={t(item.title)}
-                    className="relative h-9 text-sidebar-foreground/80 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:before:opacity-100"
+                    className="h-9 text-sidebar-foreground/75 transition-[background-color,color,transform] hover:bg-sidebar-hover hover:text-sidebar-foreground active:scale-[0.98] active:bg-sidebar-pressed active:text-sidebar-foreground [&_svg]:text-sidebar-muted hover:[&_svg]:text-sidebar-foreground aria-[current=page]:bg-sidebar-selected aria-[current=page]:font-medium aria-[current=page]:text-sidebar-selected-foreground aria-[current=page]:hover:bg-sidebar-selected-hover aria-[current=page]:[&_svg]:text-sidebar-selected-icon"
                   >
                     <NavLink to={item.to} end={item.to === "/"}>
                       <item.icon />
@@ -72,9 +72,9 @@ export function AppSidebar() {
         <SidebarFooter className="gap-3">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("New Planning Cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
+              <SidebarMenuButton tooltip={t("New planning cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
                 onClick={() => { setOpenMobile(false); setCreating(true); }}>
-                <Plus /><span>{t("New Planning Cycle")}</span>
+                <Plus /><span>{t("New planning cycle")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

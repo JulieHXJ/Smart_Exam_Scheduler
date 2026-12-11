@@ -1,16 +1,16 @@
 import { format, isValid, parseISO } from "date-fns";
-import type { ImportBatch, ImportKind } from "./model";
+import { parseTags, type ImportBatch, type ImportKind } from "./model";
 
 export const IMPORT_LABELS: Record<ImportKind, string> = {
-  exams: "Study Plans",
-  mappings: "Exam Mappings",
+  exams: "Study plans",
+  mappings: "Exam mappings",
   rooms: "Rooms",
-  history: "Historical Schedules",
-  registrations: "Exam Registrations",
+  history: "Historical schedules",
+  registrations: "Exam registrations",
 };
 
 export const IMPORT_COLUMNS: Record<ImportKind, string> = {
-  exams: "code,title,program,spo,semester,requirement,format,duration,examiner,estimate",
+  exams: "code,title,program,spo,semester,requirement,format,duration,examiner,estimate,tags",
   mappings: "code,shared_code",
   rooms: "code,name,capacity,equipment,digital",
   history: "term,code,date,start,room",
@@ -21,6 +21,7 @@ const ALIASES: Record<string, string[]> = {
   code: ["module_code", "exam_code", "pruefungsnummer", "prüfungsnummer", "modulnummer", "raumnummer", "raum_nr", "raum_code"],
   title: ["module_name", "exam_name", "modulname", "bezeichnung"],
   program: ["studiengang"],
+  tags: ["labels", "label", "major", "majors", "studiengang_name"],
   examiner: ["prüfer", "pruefer", "dozent"],
   duration: ["dauer", "duration_minutes", "dauer_minuten"],
   format: ["exam_type", "prüfungsart", "pruefungsart"],
@@ -150,6 +151,7 @@ export function parseImport(sheet: ImportSheet, kind: ImportKind, headerIndex: n
         duration: cell("duration") ? parseNumber(cell("duration"), "duration", 1, 1440) : 0,
         examiner: cell("examiner"),
         estimate: cell("estimate") ? parseNumber(cell("estimate"), "estimate", 0) : undefined,
+        tags: cell("tags") ? parseTags(cell("tags")) : undefined,
       } as const;
     }, (exam) => JSON.stringify([exam.code, exam.program, exam.spo])) };
   }

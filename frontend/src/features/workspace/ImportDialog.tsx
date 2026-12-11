@@ -1,9 +1,10 @@
 import { useI18n } from "@/features/language/language";
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   IMPORT_COLUMNS, IMPORT_LABELS, REQUIRED_COLUMNS, parseImport, readImportFile, suggestColumns, suggestSource,
   type ColumnMapping, type ImportSheet,
@@ -11,13 +12,47 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
-import { ImportAuditDetails } from "./ImportAuditDetails";
 import { MappingReview } from "./MappingReview";
 import { StudyPlanReview } from "./StudyPlanReview";
-import type { Cycle, ExamDefinition, ImportAudit, ImportBatch, ImportKind, Mapping } from "./model";
+import { leftOutCount, type Cycle, type ExamDefinition, type HistoricalEntry, type ImportAudit, type ImportBatch, type ImportKind, type Mapping, type Room } from "./model";
 import { knownPrerequisiteCodes } from "./registration-review";
 import { activeMappings, registrationIssues, sharedCode } from "./scheduling";
 import { referenceKey, useWorkspace } from "./store";
+
+type Step = "file" | "check" | "review" | "import";
+type Translate = ReturnType<typeof useI18n>["t"];
+const STEP_LABELS: Record<Step, string> = { file: "Choose file", check: "Check rows", review: "Review", import: "Import" };
+
+/** One readable line pair per imported row, so the preview never needs a wide table. */
+function describeRow(batch: ImportBatch, row: unknown, t: Translate, previous?: number): { title: string; meta: string } {
+  const meta = (...parts: (string | number | false | undefined)[]) => parts.filter(Boolean).join(" · ");
+  switch (batch.kind) {
+    case "exams": {
+      const exam = row as ExamDefinition;
+      const format = { written: "Written", digital: "Digital", other: "Other" }[exam.format];
+      return { title: exam.title, meta: meta(exam.code, `${exam.program} SPO ${exam.spo}`,
+        exam.semester && t("Semester {number}", { number: exam.semester }),
+        exam.duration ? `${t(format)}, ${exam.duration} min` : t(format), exam.examiner) };
+    }
+    case "mappings": {
+      const mapping = row as Mapping;
+      return { title: `${mapping.code} → ${mapping.sharedCode}`, meta: meta(mapping.sourceTitle, mapping.targetTitle && `→ ${mapping.targetTitle}`) };
+    }
+    case "rooms": {
+      const room = row as Room;
+      return { title: room.name, meta: meta(room.code !== room.name && room.code, t("{count} seats", { count: room.capacity }), room.equipment, room.digital && t("Digital")) };
+    }
+    case "history": {
+      const entry = row as HistoricalEntry;
+      return { title: entry.title || entry.code, meta: meta(entry.title && entry.code, entry.term, entry.date, entry.start, entry.room) };
+    }
+    case "registrations": {
+      const entry = row as { code: string; students: number };
+      return { title: entry.code, meta: meta(t("{count} students", { count: entry.students }),
+        previous !== undefined && t("previously {count}", { count: previous })) };
+    }
+  }
+}
 
 export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: ImportKind; cycle?: Cycle; onClose: () => void }) {
   const { t } = useI18n();
@@ -36,6 +71,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const [mappingApprovals, setMappingApprovals] = useState<Record<string, Mapping>>({});
   const automatic = kind === "mappings" || kind === "registrations";
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step>("file");
   const [error, setError] = useState("");
   const importData = useWorkspace((state) => state.importData);
   const reference = useWorkspace((state) => state.reference);
@@ -47,7 +83,15 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const approvedMappings = Object.values(mappingApprovals);
   const rows = batch?.kind === "exams" ? [...batch.rows, ...approved]
     : batch?.kind === "mappings" ? [...batch.rows, ...approvedMappings] : batch?.rows ?? [];
-  const headers = Object.keys(rows[0] ?? {}).filter((key) => key !== "details");
+  const reviewCount = batch?.kind === "exams" || batch?.kind === "mappings" ? batch.reviewRows?.length ?? 0 : 0;
+  const reviewable = kind === "exams" || kind === "mappings";
+  const steps: Step[] = ["file", "check", ...(reviewable ? ["review" as const] : []), "import"];
+  const skipped = leftOutCount(audit, approved.length);
+
+  function showBatch(next: ImportBatch) {
+    setBatch(next);
+    setStep("check");
+  }
   const choices = (Object.keys(IMPORT_LABELS) as ImportKind[]).filter((item) =>
     cycle ? item === "registrations" : item !== "registrations",
   );
@@ -61,6 +105,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     setApprovals({});
     setMappingApprovals({});
     setError("");
+    setStep("file");
   }
 
   async function readFile() {
@@ -81,8 +126,8 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
           const { notes, review, audit, ...parsed } = await api<ImportBatch & { notes: string[]; review?: string[]; audit?: Omit<ImportAudit, "notes"> }>(
             `/imports/${kind}/preview`, { method: "POST", headers: {}, body: data },
           );
-          setBatch(parsed);
           setAudit({ notes, review, ...audit });
+          showBatch(parsed);
           return;
         } catch (problem) {
           const unsupportedTemplate = problem instanceof ApiError && (
@@ -111,9 +156,9 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
           if (sourceTerm && sourceTerm !== cycleTerm && !historical) {
             throw new Error(t("The file is for {source}, but this planning cycle is {cycle}. Choose Historical data (test planning) to use it for a simulation.", { source: sourceTerm, cycle: cycleTerm }));
           }
-          setBatch({ ...parsed, historical, sourceTerm });
+          showBatch({ ...parsed, historical, sourceTerm });
         } else {
-          setBatch(parsed);
+          showBatch(parsed);
         }
         return;
       }
@@ -140,8 +185,8 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         headers: {},
         body: data,
       });
-      setBatch(parsed.kind === "registrations" ? { ...parsed, historical } : parsed);
       setAudit({ notes, review, ...audit });
+      showBatch(parsed.kind === "registrations" ? { ...parsed, historical } : parsed);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "This file could not be read.");
     } finally {
@@ -153,162 +198,219 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     if (!sheet) return;
     setError("");
     try {
-      setBatch(parseImport(sheet, kind, Number(headerRow) - 1, columns));
+      showBatch(parseImport(sheet, kind, Number(headerRow) - 1, columns));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "This sheet could not be imported.");
     }
   }
 
+  function applyImport() {
+    if (!file || !batch) return;
+    const selected = batch.kind === "exams" ? { kind: "exams" as const, rows: [...batch.rows, ...approved] }
+      : batch.kind === "mappings" ? { kind: "mappings" as const, rows: [...batch.rows, ...approvedMappings] } : batch;
+    const manuallyApproved = [
+      ...approved.map((exam) =>
+        `${exam.program} SPO ${exam.spo}, p. ${exam.page} · ${exam.code} · ${exam.title} · ${exam.format}, ${exam.duration} min`),
+      ...Object.entries(mappingApprovals).map(([row, mapping]) =>
+        `${row} · ${mapping.code} ${mapping.sourceTitle} → ${mapping.sharedCode} ${mapping.targetTitle}`),
+    ];
+    const report = audit && manuallyApproved.length ? { ...audit, manuallyApproved } : audit;
+    importData(selected, file.name, cycle?.id, report);
+    onClose();
+  }
+
+  const position = steps.indexOf(step);
+  const next = steps[position + 1];
+  const back = steps[position - 1];
+  const notes = audit?.notes ?? [];
+
   return <Dialog open onOpenChange={onClose}>
-    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader>
-        <DialogTitle>{cycle ? t("Import Registrations") : t("Import Reference Data")}</DialogTitle>
-        <DialogDescription>{automatic
-          ? t("Choose a file and check the preview before applying it.")
-          : kind === "exams" && !isDemo
-            ? t("Choose a Study Plan PDF. Review the extracted exams before applying the import.")
-            : kind === "rooms" && !isDemo
-              ? t("Choose the faculty room workbook and review the detected room list.")
-              : kind === "history" && !isDemo
-                ? t("Choose the faculty schedule workbook to preview the Gesamt worksheet.")
-                : t("Choose a spreadsheet and review its columns before importing.")}</DialogDescription>
+    <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogHeader className="gap-4 border-b p-6 pb-0">
+        <div className="grid gap-1">
+          <DialogTitle>{cycle ? t("Import registrations") : t("Import reference data")}</DialogTitle>
+          <DialogDescription>{file && step !== "file" ? file.name : automatic
+            ? t("Choose a file and check the preview before applying it.")
+            : kind === "exams" && !isDemo
+              ? t("Choose a Study Plan PDF. Review the extracted exams before applying the import.")
+              : kind === "rooms" && !isDemo
+                ? t("Choose the faculty room workbook and review the detected room list.")
+                : kind === "history" && !isDemo
+                  ? t("Choose the faculty schedule workbook to preview the Gesamt worksheet.")
+                  : t("Choose a spreadsheet and review its columns before importing.")}</DialogDescription>
+        </div>
+        <ol className="-mb-px flex gap-6" aria-label={t("Import steps")}>
+          {steps.map((item, index) => <li key={item} aria-current={item === step ? "step" : undefined}
+            className={cn("flex items-center gap-2 border-b-2 pb-3 text-sm",
+              item === step ? "border-brand text-foreground" : "border-transparent",
+              index < position ? "text-foreground" : item !== step && "text-muted-foreground")}>
+            <span className={cn("grid size-5 place-items-center rounded-full border text-xs tabular-nums",
+              index < position && "border-foreground bg-foreground text-background")}>
+              {index < position ? <Check className="size-3" aria-hidden="true" /> : index + 1}
+            </span>
+            {t(STEP_LABELS[item])}
+          </li>)}
+        </ol>
       </DialogHeader>
-      <div className="grid gap-3">
-        {!cycle && <Field label={t("File type")}><Select value={kind} disabled={busy} onChange={(e) => {
-          const nextKind = e.target.value as ImportKind;
-          setKind(nextKind);
-          const source = suggestSource(sheets, nextKind);
-          selectSource(sheets, source.sheetIndex, String(source.headerIndex + 1), nextKind);
-        }}>{choices.map((item) => <option value={item} key={item}>{t(IMPORT_LABELS[item])}</option>)}</Select></Field>}
-        <Field label={t("Choose file")}><Input type="file" accept={kind === "exams" && !isDemo ? ".pdf,.csv,.xlsx,.xlsm" : ".csv,.xlsx,.xlsm"} disabled={busy} onChange={(e) => {
-          setFile(e.target.files?.[0]); setSheets([]); selectSource([], 0, "1", kind);
-        }} /></Field>
-        {(!automatic || isDemo) && <a className="w-fit text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground" download={`${kind}-template.csv`}
-          href={`data:text/csv;charset=utf-8,${encodeURIComponent(IMPORT_COLUMNS[kind] + "\n")}`}>{t("Download CSV template")}</a>}
-        {automatic && isDemo && <Notice>{t("The public demo accepts prepared files using the CSV template.")}</Notice>}
-        {kind === "registrations" && <>
-          <Field label={t("Use registrations as")}>
-            <Select value={historical ? "historical" : "current"} disabled={busy} onChange={(e) => {
-              setHistorical(e.target.value === "historical");
-              setBatch(undefined); setAudit(undefined); setError("");
-            }}>
-              <option value="current">{t("Current cycle registrations")}</option>
-              <option value="historical">{t("Historical data (test planning)")}</option>
-            </Select>
-          </Field>
-          <Notice>{historical
-            ? t("Use a past semester’s registrations to generate test schedules for the selected cycle. Applying replaces this cycle’s active registration data.")
-            : t("Applying this import replaces the registration counts for this cycle.")}</Notice>
-        </>}
-        {!automatic && sheet && <>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label={t("Worksheet")}><Select value={sheetIndex} onChange={(e) =>
-              selectSource(sheets, Number(e.target.value), "1", kind)}>
-              {sheets.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
-            </Select></Field>
-            <Field label={t("Header row")}><Input type="number" min="1" max={sheet.rows.length} value={headerRow}
-              onChange={(e) => selectSource(sheets, sheetIndex, e.target.value, kind)} /></Field>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {IMPORT_COLUMNS[kind].split(",").map((field) => <Field key={field}
-              label={REQUIRED_COLUMNS[kind].includes(field) ? t("{field} (required)", { field }) : field}>
-              <Select value={columns[field] ?? ""} onChange={(e) => {
-                setColumns({ ...columns, [field]: e.target.value === "" ? undefined : Number(e.target.value) });
-                setBatch(undefined); setError("");
+
+      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6">
+        {step === "file" && <>
+          {!cycle && <Field label={t("File type")}><Select value={kind} disabled={busy} onChange={(e) => {
+            const nextKind = e.target.value as ImportKind;
+            setKind(nextKind);
+            const source = suggestSource(sheets, nextKind);
+            selectSource(sheets, source.sheetIndex, String(source.headerIndex + 1), nextKind);
+          }}>{choices.map((item) => <option value={item} key={item}>{t(IMPORT_LABELS[item])}</option>)}</Select></Field>}
+          <Field label={t("Choose file")}><Input type="file" accept={kind === "exams" && !isDemo ? ".pdf,.csv,.xlsx,.xlsm" : ".csv,.xlsx,.xlsm"} disabled={busy} onChange={(e) => {
+            setFile(e.target.files?.[0]); setSheets([]); selectSource([], 0, "1", kind);
+          }} /></Field>
+          {(!automatic || isDemo) && <a className="w-fit text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground" download={`${kind}-template.csv`}
+            href={`data:text/csv;charset=utf-8,${encodeURIComponent(IMPORT_COLUMNS[kind] + "\n")}`}>{t("Download CSV template")}</a>}
+          {automatic && isDemo && <Notice>{t("The public demo accepts prepared files using the CSV template.")}</Notice>}
+          {kind === "registrations" && <>
+            <Field label={t("Use registrations as")}>
+              <Select value={historical ? "historical" : "current"} disabled={busy} onChange={(e) => {
+                setHistorical(e.target.value === "historical");
+                setBatch(undefined); setAudit(undefined); setError("");
               }}>
-                <option value="">{t("Select column")}</option>
-                {heading.map((value, index) => <option key={index} value={index}>{t("Column")} {index + 1} · {value || t("(blank heading)")}
-                </option>)}
+                <option value="current">{t("Current cycle registrations")}</option>
+                <option value="historical">{t("Historical data (test planning)")}</option>
               </Select>
-            </Field>)}
-          </div>
+            </Field>
+            <Notice>{historical
+              ? t("Use a past semester’s registrations to generate test schedules for the selected cycle. Applying replaces this cycle’s active registration data.")
+              : t("Applying this import replaces the registration counts for this cycle.")}</Notice>
+          </>}
+          {!automatic && sheet && <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t("Worksheet")}><Select value={sheetIndex} onChange={(e) =>
+                selectSource(sheets, Number(e.target.value), "1", kind)}>
+                {sheets.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
+              </Select></Field>
+              <Field label={t("Header row")}><Input type="number" min="1" max={sheet.rows.length} value={headerRow}
+                onChange={(e) => selectSource(sheets, sheetIndex, e.target.value, kind)} /></Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {IMPORT_COLUMNS[kind].split(",").map((field) => <Field key={field}
+                label={REQUIRED_COLUMNS[kind].includes(field) ? t("{field} (required)", { field }) : field}>
+                <Select value={columns[field] ?? ""} onChange={(e) => {
+                  setColumns({ ...columns, [field]: e.target.value === "" ? undefined : Number(e.target.value) });
+                  setBatch(undefined); setError("");
+                }}>
+                  <option value="">{t("Select column")}</option>
+                  {heading.map((value, index) => <option key={index} value={index}>{t("Column")} {index + 1} · {value || t("(blank heading)")}
+                  </option>)}
+                </Select>
+              </Field>)}
+            </div>
+          </>}
         </>}
-        {error && <Notice error>{t(error)}</Notice>}
-        {batch && <>
+
+        {step === "check" && batch && <>
+          {notes.length > 0 && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+            {notes.map((note, index) => <li key={index}>{note}</li>)}
+          </ul>}
           {batch.kind === "registrations" && batch.historical && <Notice>
             {t("Historical test data")} · {batch.sourceTerm ?? t("Source semester unknown")}
           </Notice>}
-          {audit && <ImportAuditDetails audit={audit} />}
-          {batch.kind === "exams" && !!batch.reviewRows?.length && <details open className="grid gap-2 rounded-md border p-3">
-            <summary className="cursor-pointer font-medium">{t("Review Study Plan exams ({count})", { count: batch.reviewRows.length })}</summary>
-            <p className="my-2 text-sm text-muted-foreground">{t("Approve only written or digital components that need scheduling. Leave other rows unselected.")}</p>
-            <div className="grid max-h-96 gap-2 overflow-y-auto">
-              {batch.reviewRows.map((row) => <StudyPlanReview key={row.id} row={row} approved={approvals[row.id]}
-                onApprove={(exam) => {
-                  const key = referenceKey("exams", exam);
-                  if ([...batch.rows, ...approved].some((entry) => referenceKey("exams", entry) === key)) {
-                    return "An exam with this number, programme and SPO is already selected.";
-                  }
-                  setApprovals((current) => ({ ...current, [row.id]: exam }));
-                }}
-                onRemove={() => setApprovals((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)))} />)}
-            </div>
-          </details>}
-          {batch.kind === "mappings" && !!batch.reviewRows?.length && <details open className="rounded-md border p-3">
-            <summary className="cursor-pointer font-medium">{t("Confirm exam mappings ({selected} of {total} selected)", { selected: approvedMappings.length, total: batch.reviewRows.length })}</summary>
-            <p className="my-2 text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing Exam List entries become active once both entries are imported.")}</p>
-            <div className="grid gap-2">
-              {batch.reviewRows.map((row) => <MappingReview key={row.id} row={row} exams={reference.exams}
-                approved={mappingApprovals[row.id]}
-                onApprove={(mapping) => {
-                  const existing = new Map(reference.mappings.map((entry) => [entry.code, entry.sharedCode]));
-                  const staged = [...batch.rows, ...approvedMappings];
-                  if (staged.some((entry) => entry.code === mapping.code)) {
-                    return "This original exam number is already selected in this import.";
-                  }
-                  if (existing.has(mapping.code) && existing.get(mapping.code) !== mapping.sharedCode) {
-                    return "This exam already maps to a different number. Check the existing entry in Exam Mappings.";
-                  }
-                  for (const entry of staged) existing.set(entry.code, entry.sharedCode);
-                  const visited = new Set([mapping.code]);
-                  let next: string | undefined = mapping.sharedCode;
-                  while (next !== undefined) {
-                    if (visited.has(next)) return "This mapping would create a circular exam mapping.";
-                    visited.add(next);
-                    next = existing.get(next);
-                  }
-                  setMappingApprovals((current) => ({ ...current, [row.id]: mapping }));
-                }}
-                onRemove={() => setMappingApprovals((current) =>
-                  Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)))} />)}
-            </div>
-          </details>}
-          <p className="text-sm font-medium">{t("{count} rows ready to import", { count: rows.length })}{issues.length ? ` · ${t("{count} unmatched codes", { count: issues.length })}` : ""}</p>
           {issues.length > 0 && <Notice>{t("Unmatched codes:")} {issues.slice(0, 10).join(", ")}{issues.length > 10 ? "…" : ""}. {t("They are stored but excluded from proposal generation until matched.")}</Notice>}
-          <div className="overflow-hidden rounded-md border">
-            <Table>
-              <TableHeader><TableRow>{batch.kind === "registrations" && <TableHead>{t("Previous count")}</TableHead>}
-                {headers.map((heading) => <TableHead key={heading}>{heading === "sharedCode" ? t("Shared exam number") :
-                  heading === "code" ? batch.kind === "mappings" ? t("Original exam number") : t("Exam number") :
-                    heading === "students" ? t("Students") : heading}</TableHead>)}</TableRow></TableHeader>
-              <TableBody>{rows.slice(0, 8).map((row, index) => <TableRow key={index}>
-                {batch.kind === "registrations" && <TableCell>{cycle?.registrations?.[batch.rows[index].code] ?? "—"}</TableCell>}
-                {headers.map((heading) => <TableCell key={heading}>{String(row[heading as keyof typeof row] ?? "—")}</TableCell>)}
-              </TableRow>)}</TableBody>
-            </Table>
-          </div>
-          {rows.length > 8 && <p className="text-xs text-muted-foreground">{t("Showing the first 8 selected rows.")}</p>}
+          <section className="grid gap-2">
+            <h3 className="text-sm font-medium">{t("{count} rows ready to import", { count: batch.rows.length })}</h3>
+            {batch.rows.length ? <ul className="divide-y rounded-md border">
+              {batch.rows.map((row, index) => {
+                const { title, meta } = describeRow(batch, row, t,
+                  batch.kind === "registrations" ? cycle?.registrations?.[batch.rows[index].code] : undefined);
+                return <li key={index} className="grid gap-0.5 px-3 py-2">
+                  <span className="text-sm font-medium">{title}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+                </li>;
+              })}
+            </ul> : <Notice>{t("No rows can be imported directly. Continue to review the remaining rows.")}</Notice>}
+          </section>
+          {reviewCount > 0 && <p className="text-sm text-muted-foreground">
+            {t("{count} more rows need your review before they can be imported.", { count: reviewCount })}
+          </p>}
         </>}
+
+        {step === "review" && !reviewCount && <Notice>{t("Every row in this file is ready. Nothing needs review.")}</Notice>}
+
+        {step === "review" && batch?.kind === "exams" && !!reviewCount && <>
+          <p className="text-sm text-muted-foreground">{t("Approve only written or digital components that need scheduling. Leave other rows unselected.")}</p>
+          <p className="text-sm font-medium tabular-nums">{t("{selected} of {total} approved", { selected: approved.length, total: reviewCount })}</p>
+          <div className="grid gap-3">
+            {batch.reviewRows?.map((row) => <StudyPlanReview key={row.id} row={row} approved={approvals[row.id]}
+              onApprove={(exam) => {
+                const key = referenceKey("exams", exam);
+                if ([...batch.rows, ...approved].some((entry) => referenceKey("exams", entry) === key)) {
+                  return "An exam with this number, programme and SPO is already selected.";
+                }
+                setApprovals((current) => ({ ...current, [row.id]: exam }));
+              }}
+              onRemove={() => setApprovals((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)))} />)}
+          </div>
+        </>}
+
+        {step === "review" && batch?.kind === "mappings" && !!reviewCount && <>
+          <p className="text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing exam list entries become active once both entries are imported.")}</p>
+          <p className="text-sm font-medium tabular-nums">{t("{selected} of {total} approved", { selected: approvedMappings.length, total: reviewCount })}</p>
+          <div className="grid gap-3">
+            {batch.reviewRows?.map((row) => <MappingReview key={row.id} row={row} exams={reference.exams}
+              approved={mappingApprovals[row.id]}
+              onApprove={(mapping) => {
+                const existing = new Map(reference.mappings.map((entry) => [entry.code, entry.sharedCode]));
+                const staged = [...batch.rows, ...approvedMappings];
+                if (staged.some((entry) => entry.code === mapping.code)) {
+                  return "This original exam number is already selected in this import.";
+                }
+                if (existing.has(mapping.code) && existing.get(mapping.code) !== mapping.sharedCode) {
+                  return "This exam already maps to a different number. Check the existing entry in Exam Mappings.";
+                }
+                for (const entry of staged) existing.set(entry.code, entry.sharedCode);
+                const visited = new Set([mapping.code]);
+                let cursor: string | undefined = mapping.sharedCode;
+                while (cursor !== undefined) {
+                  if (visited.has(cursor)) return "This mapping would create a circular exam mapping.";
+                  visited.add(cursor);
+                  cursor = existing.get(cursor);
+                }
+                setMappingApprovals((current) => ({ ...current, [row.id]: mapping }));
+              }}
+              onRemove={() => setMappingApprovals((current) =>
+                Object.fromEntries(Object.entries(current).filter(([id]) => id !== row.id)))} />)}
+          </div>
+        </>}
+
+        {step === "import" && batch && <div className="grid gap-4">
+          <p className="grid gap-1">
+            <span className="text-3xl font-medium tabular-nums">{rows.length}</span>
+            <span className="text-sm text-muted-foreground">{t("rows will be added to {target}", { target: t(IMPORT_LABELS[batch.kind]) })}</span>
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-md border px-4 py-3 text-sm">
+            <dt className="text-muted-foreground">{t("File")}</dt><dd className="min-w-0 truncate">{file?.name}</dd>
+            <dt className="text-muted-foreground">{t("Ready from the file")}</dt><dd className="tabular-nums">{batch.rows.length}</dd>
+            {reviewCount > 0 && <><dt className="text-muted-foreground">{t("Approved in review")}</dt>
+              <dd className="tabular-nums">{approved.length + approvedMappings.length}</dd></>}
+            {batch.kind === "exams" && skipped > 0 && <><dt className="text-muted-foreground">{t("Left out")}</dt>
+              <dd className="tabular-nums">{skipped} · <span className="text-muted-foreground">{t("listed in the import report")}</span></dd></>}
+          </dl>
+          {batch.kind === "registrations" && <Notice>{t("Applying this import replaces the registration counts for this cycle.")}</Notice>}
+        </div>}
+
+        {error && <Notice error>{t(error)}</Notice>}
       </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>{t("Cancel")}</Button>
-        {batch ? <Button disabled={!rows.length} onClick={() => {
-          if (!file) return;
-          const selected = batch.kind === "exams" ? { kind: "exams" as const, rows: [...batch.rows, ...approved] }
-            : batch.kind === "mappings" ? { kind: "mappings" as const, rows: [...batch.rows, ...approvedMappings] } : batch;
-          const manuallyApproved = [
-            ...approved.map((exam) =>
-              `${exam.program} SPO ${exam.spo}, p. ${exam.page} · ${exam.code} · ${exam.title} · ${exam.format}, ${exam.duration} min`),
-            ...Object.entries(mappingApprovals).map(([row, mapping]) =>
-              `${row} · ${mapping.code} ${mapping.sourceTitle} → ${mapping.sharedCode} ${mapping.targetTitle}`),
-          ];
-          const report = audit && manuallyApproved.length ? { ...audit, manuallyApproved } : audit;
-          importData(selected, file.name, cycle?.id, report);
-          onClose();
-        }}>{t("Apply import")}</Button> : !automatic && sheet ? <Button onClick={preview}>{t("Preview import")}</Button>
-          : <Button disabled={!file || busy} onClick={() => void readFile()}>
-            {busy ? t("Reading file…") : automatic || (kind === "history" && !isDemo) ? t("Preview import") : t("Read file")}
-          </Button>}
+
+      <DialogFooter className="m-0 px-6 py-4 sm:justify-between">
+        {back ? <Button variant="outline" onClick={() => setStep(back)}>{t("Back")}</Button>
+          : <Button variant="outline" onClick={onClose}>{t("Cancel")}</Button>}
+        {step === "file" ? batch ? <Button onClick={() => setStep("check")}>{t("Continue")}</Button>
+          : !automatic && sheet ? <Button onClick={preview}>{t("Preview import")}</Button>
+            : <Button disabled={!file || busy} onClick={() => void readFile()}>
+              {busy ? t("Reading file…") : automatic || (kind === "history" && !isDemo) ? t("Preview import") : t("Read file")}
+            </Button>
+          : step === "import" ? <Button disabled={!rows.length} onClick={applyImport}>{t("Import {count} rows", { count: rows.length })}</Button>
+            : next && <Button onClick={() => setStep(next)}>
+              {next === "review" && reviewCount ? t("Review {count} rows", { count: reviewCount }) : t("Continue")}
+            </Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

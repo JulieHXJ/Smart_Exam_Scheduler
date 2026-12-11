@@ -5,6 +5,20 @@ import { Input } from "@/components/ui/input";
 import { Field, Notice, Select } from "./fields";
 import type { ExamDefinition, StudyPlanReviewRow } from "./model";
 
+/** Rejoin lines that the PDF wrapped; keep bullets, numbered items and lines after a colon apart. */
+function reflow(text: string) {
+  return text.split("\n").map((line) => line.trim()).filter(Boolean).reduce((lines: string[], line) => {
+    const last = lines.at(-1);
+    if (last === undefined || /^(•|-|–|\d+[.)])\s/.test(line) || /:$/.test(last)) return [...lines, line];
+    lines[lines.length - 1] = /\w-$/.test(last) && /^[a-zäöüß]/.test(line) ? last.slice(0, -1) + line : `${last} ${line}`;
+    return lines;
+  }, []).join("\n");
+}
+
+function sentence(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function StudyPlanReview({ row, onApprove, onRemove, approved }: {
   row: StudyPlanReviewRow;
   approved?: ExamDefinition;
@@ -19,17 +33,21 @@ export function StudyPlanReview({ row, onApprove, onRemove, approved }: {
   const [error, setError] = useState("");
   const minutes = Number(duration);
 
-  return <div className="grid gap-2 rounded-md border p-3 text-sm">
-    <strong>{row.title}</strong>
-    <p>{row.program} · SPO {row.spo} · p. {row.page}{row.sourceCode ? ` · ${row.sourceCode}` : ""}</p>
-    <p className="text-muted-foreground">{t(row.reason)}</p>
+  return <div className="grid gap-2 rounded-md border p-4 text-sm">
+    <div className="grid gap-0.5">
+      <p className="font-medium">{row.title}</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{row.program} · SPO {row.spo} · p. {row.page}{row.sourceCode ? ` · ${row.sourceCode}` : ""}</p>
+    </div>
+    <p className="text-muted-foreground">{sentence(t(row.reason))}</p>
+    {!approved && <>
+      <p className="whitespace-pre-line">{reflow(row.description)}</p>
+      {row.note && <p className="whitespace-pre-line text-muted-foreground">{reflow(row.note)}</p>}
+      <p className="text-muted-foreground">{[t(row.requirement), row.semester && t("Semester {number}", { number: row.semester }), row.examiner, row.secondExaminer].filter(Boolean).join(" · ")}</p>
+    </>}
     {approved ? <div className="flex flex-wrap items-center justify-between gap-2">
       <span>{t("Approved")} · {approved.code} · {t(approved.format === "written" ? "Written" : "Digital")} · {approved.duration} min</span>
       <Button type="button" size="sm" variant="outline" onClick={onRemove}>{t("Remove approval")}</Button>
     </div> : editing ? <>
-      <p className="whitespace-pre-line">{row.description}</p>
-      {row.note && <p className="whitespace-pre-line text-muted-foreground">{row.note}</p>}
-      <p>{[t(row.requirement), row.semester && t("Semester {number}", { number: row.semester }), row.examiner, row.secondExaminer].filter(Boolean).join(" · ")}</p>
       {!row.code && <Field label={t("Official exam number")}><Input value={code} inputMode="numeric"
         placeholder={t("Enter the confirmed exam number")} onChange={(e) => setCode(e.target.value)} /></Field>}
       <div className="grid gap-2 sm:grid-cols-2">
@@ -49,7 +67,7 @@ export function StudyPlanReview({ row, onApprove, onRemove, approved }: {
             const issue = onApprove({
               code: code.trim(), title: row.title, program: row.program, spo: row.spo, semester: row.semester,
               requirement: row.requirement, format, duration: minutes, examiner: row.examiner,
-              secondExaminer: row.secondExaminer, page: row.page,
+              secondExaminer: row.secondExaminer, page: row.page, tags: row.tags,
             });
             setError(issue ?? "");
             if (!issue) setEditing(false);

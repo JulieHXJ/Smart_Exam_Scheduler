@@ -24,7 +24,7 @@ export function PlanningPage() {
     if (cycles.length) return <Navigate to={`/planning/${cycles.at(-1)!.id}`} replace />;
     return <div className="grid gap-3">
       <h1 className="text-3xl font-medium tracking-tight">{t("Planning")}</h1>
-      <Notice>{t("Create a cycle using New Planning Cycle in the sidebar to open its proposal calendar.")}</Notice>
+      <Notice>{t("Create a cycle using “New planning cycle” in the sidebar to open its proposal calendar.")}</Notice>
     </div>;
   }
   return <PlanningWorkspace key={cycle.id} cycle={cycle} cycles={cycles} />;
@@ -70,6 +70,8 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
     setPreview(undefined);
   }
 
+  // One filled button: generating while there is nothing current to confirm, confirming afterwards.
+  const generateNext = !proposal || !!proposal.confirmedAt || !!stale;
   return <div className="grid min-w-0 gap-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -77,16 +79,16 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         <p className="mt-1 text-sm text-muted-foreground">{t("Review and adjust the examination schedule for {term}.", { term })}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => setDialog("registration")}><Upload /> {t("Import Registrations")}</Button>
-        <Button variant="outline" onClick={() => setDialog("constraints")}><SlidersHorizontal /> {t("Edit Constraints")}</Button>
-        <Button onClick={() => {
+        <Button variant="outline" onClick={() => setDialog("registration")}><Upload /> {t("Import registrations")}</Button>
+        <Button variant="outline" onClick={() => setDialog("constraints")}><SlidersHorizontal /> {t("Edit constraints")}</Button>
+        <Button variant={generateNext ? "default" : "outline"} onClick={() => {
           setMessage("");
           const next = generateProposal(cycle, reference, referenceRevision, proposal);
           if (!next) setMessage(constraintsError(cycle.constraints) || (!reference.rooms.length
             ? "Import examination rooms before generating a schedule." : "Add eligible exam definitions before generating a schedule."));
           else if (proposal) setPreview({ base: proposal, next });
           else apply(next);
-        }}><CalendarCog /> {t("Generate Schedule")}</Button>
+        }}><CalendarCog /> {t("Generate schedule")}</Button>
       </div>
     </header>
     {cycle.registrationImport && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -106,13 +108,13 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         </option>)}
       </Select></Field></div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="text-destructive" onClick={() => setDialog("delete")}><Trash2 /> {t("Delete planning cycle")}</Button>
+        <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDialog("delete")}><Trash2 /> {t("Delete planning cycle")}</Button>
         {proposal?.confirmedAt ? <Button asChild variant="outline"><Link to={`/schedule/${cycle.id}/${proposal.id}`}>{t("View confirmed schedule")}</Link></Button>
-          : proposal && <Button disabled={!!stale || !!unscheduled.length || !!conflicting.length || !proposal.sittings.length}
+          : proposal && <Button variant={generateNext ? "outline" : "default"} disabled={!!stale || !!unscheduled.length || !!conflicting.length || !proposal.sittings.length}
             onClick={() => {
               if (confirm(cycle.id, proposal.id)) void navigate(`/schedule/${cycle.id}/${proposal.id}`);
               else setMessage("Resolve placement problems and regenerate if the cycle inputs have changed.");
-            }}><CalendarCheck /> {t("Confirm Schedule")}</Button>}
+            }}><CalendarCheck /> {t("Confirm schedule")}</Button>}
       </div>
     </div>
     {message && <Notice error>{t(message)}</Notice>}
@@ -127,10 +129,10 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
     <RegistrationReview cycle={cycle} proposal={proposal} onInspect={inspect} />
     {proposal ? <>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <span><strong className="text-foreground">{proposal.sittings.length}</strong> {t("sittings placed")}</span>
-        <span><strong className="text-foreground">{unscheduled.length}</strong> {t("exams awaiting placement")}</span>
-        <span className={conflicting.length ? "text-destructive" : ""}><strong>{conflicting.length}</strong> {t("sittings with conflicts")}</span>
-        {unverified.length > 0 && <span><strong className="text-foreground">{unverified.length}</strong> {t("exams with attendance or examiner to verify")}</span>}
+        <span><strong className="font-medium text-foreground tabular-nums">{proposal.sittings.length}</strong> {t("sittings placed")}</span>
+        <span><strong className="font-medium text-foreground tabular-nums">{unscheduled.length}</strong> {t("exams awaiting placement")}</span>
+        <span className={conflicting.length ? "text-destructive" : ""}><strong className="font-medium tabular-nums">{conflicting.length}</strong> {t("sittings with conflicts")}</span>
+        {unverified.length > 0 && <span><strong className="font-medium text-foreground tabular-nums">{unverified.length}</strong> {t("exams with attendance or examiner to verify")}</span>}
         {!cycle.registrations && <span>{t("No registration file imported")}</span>}
       </div>
       {advisories && <details className="rounded-lg border p-3 text-sm">
@@ -138,7 +140,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
         <ul className="mt-2 grid gap-1">
           {advisories.dailyLoad.length > 0 && <li className="pb-2 text-muted-foreground">{t("S05 tracks the number of distinct exams per programme and day. Open an exam to review a move, or generate a new schedule to spread the load.")}</li>}
           {advisories.dailyLoad.map(({ date, program, codes }) => <li key={`${date}-${program}`} className="grid gap-1 border-b py-2">
-            <strong>{t("WARNING · S05 · {date} · {program} has {count} exams", { date, program, count: codes.length })}</strong>
+            <strong className="font-medium">{t("Warning · S05 · {date} · {program} has {count} exams", { date, program, count: codes.length })}</strong>
             <div className="flex flex-wrap gap-1">
               {codes.map((code) => {
                 const event = proposal.events.find((item) => item.code === code);
@@ -150,21 +152,21 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
               })}
             </div>
           </li>)}
-          {advisories.information.map((item) => <li key={item}>INFO · {item}</li>)}
+          {advisories.information.map((item) => <li key={item}>{t("Info")} · {item}</li>)}
         </ul>
       </details>}
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
         <ProposalCalendar key={proposal.id} proposal={proposal} onInspect={inspect}
           changed={highlight?.id === proposal.id ? highlight.keys : undefined} />
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-4">
-          <div className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" /><h2 className="font-medium">{t("Unscheduled Exams")}</h2></div>
+          <div className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" /><h2 className="font-medium">{t("Unscheduled exams")}</h2></div>
           {edit && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setDialog("add")}><Plus /> {t("Add exam")}</Button>}
           {unscheduled.length === 0 && <p className="text-sm text-muted-foreground">{t("All included sittings are placed.")}</p>}
           {unscheduled.map((event) => {
             const missing = Array.from({ length: event.sittings }, (_, index) => index + 1).find((number) =>
               !proposal.sittings.some((item) => item.code === event.code && item.number === number),
             ) ?? 1;
-            return <button key={event.code} type="button" className="grid gap-1 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => inspect(event, missing)}>
+            return <button key={event.code} type="button" className="grid gap-1 rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-hover active:bg-pressed" onClick={() => inspect(event, missing)}>
               <span className="font-medium">{event.title}</span>
               <span className="text-xs text-muted-foreground">{event.code} · {t(unscheduledReason(proposal, event))}</span>
               {sittingRuleLabels(event.sittingRules?.[missing], t).map((label) => <span key={String(label)} className="text-xs">{label}</span>)}
@@ -194,7 +196,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
     </> : <div className="rounded-xl border bg-card p-5">
       <h2 className="font-medium">{t("No proposal yet")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{t("Add the reference exams and rooms, then generate a schedule for this cycle.")}</p>
-      <Button asChild variant="outline" className="mt-3"><Link to="/reference-data">{t("Open Reference Data")}</Link></Button>
+      <Button asChild variant="outline" className="mt-3"><Link to="/reference-data">{t("Open reference data")}</Link></Button>
     </div>}
     {preview && <Dialog open onOpenChange={() => setPreview(undefined)}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
@@ -222,7 +224,7 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("Delete planning cycle for {term}?", { term })}</DialogTitle>
-          <DialogDescription>{t("This permanently deletes the cycle, its registrations, and all its draft and confirmed schedules. Exams and rooms remain available in Reference Data.")}</DialogDescription>
+          <DialogDescription>{t("This permanently deletes the cycle, its registrations, and all its draft and confirmed schedules. Exams and rooms remain available in reference data.")}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button autoFocus variant="outline" onClick={() => setDialog(null)}>{t("Cancel")}</Button>

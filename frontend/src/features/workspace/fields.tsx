@@ -21,3 +21,10 @@ export function Notice({ children, error = false }: { children: ReactNode; error
     error ? "border-destructive/30 bg-destructive/5 text-destructive" : "bg-muted/60 text-muted-foreground",
   )}>{children}</p>;
 }
+
+export function Labels({ labels }: { labels?: string[] }) {
+  if (!labels?.length) return null;
+  return <ul className="flex flex-wrap gap-1">
+    {labels.map((label) => <li key={label} className="rounded-md bg-label-soft px-2 py-0.5 text-xs font-medium text-label-ink">{label}</li>)}
+  </ul>;
+}

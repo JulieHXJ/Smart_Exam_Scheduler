@@ -85,7 +85,7 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
   };
   return <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
     <DialogHeader>
-      <DialogTitle>{t("New Planning Cycle")}</DialogTitle>
+      <DialogTitle>{t("New planning cycle")}</DialogTitle>
       <DialogDescription>{step === 1 ? t("Step 1 of 2 · Semester and examination periods") : t("Step 2 of 2 · Default daily slots")}</DialogDescription>
     </DialogHeader>
     <form className="grid gap-4" onSubmit={(e) => {
@@ -138,7 +138,7 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
 
   return <Dialog open onOpenChange={onClose}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>{t("Edit Constraints")}</DialogTitle>
+      <DialogHeader><DialogTitle>{t("Edit constraints")}</DialogTitle>
         <DialogDescription>{termLabel(cycle.term, cycle.year)} · {t("Changes take effect in the next proposal.")}</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={(e) => {
         e.preventDefault();
