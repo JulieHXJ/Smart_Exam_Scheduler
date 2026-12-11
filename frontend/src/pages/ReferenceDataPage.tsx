@@ -1,5 +1,5 @@
 import { useI18n } from "@/features/language/language";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowDownUp, ArrowUp, Pencil, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { isDemo } from "@/lib/demo";
 import { useAuth } from "@/features/auth/store";
 import { EditReferenceDialog } from "@/features/workspace/EditReferenceDialog";
-import { ImportAuditDetails } from "@/features/workspace/ImportAuditDetails";
+import { ImportHistory } from "@/features/workspace/ImportHistory";
 import { ImportDialog } from "@/features/workspace/ImportDialog";
-import { IMPORT_LABELS } from "@/features/workspace/import-data";
-import { Notice } from "@/features/workspace/fields";
+import { Labels, Notice } from "@/features/workspace/fields";
 import type { EditableReference, ImportKind } from "@/features/workspace/model";
 import { mappingEndpoints, sharedCode } from "@/features/workspace/scheduling";
 import { referenceKey, useWorkspace } from "@/features/workspace/store";
@@ -35,11 +34,9 @@ function compareText(left: string, right: string, direction: Sort["direction"]) 
 }
 
 export function ReferenceDataPage() {
-  const { language, t } = useI18n();
+  const { t } = useI18n();
   const reference = useWorkspace((state) => state.reference);
   const imports = useWorkspace((state) => state.imports);
-  const undo = useWorkspace((state) => state.undoReferenceImport);
-  const undoId = useWorkspace((state) => state.referenceImportUndo?.id);
   const [params] = useSearchParams();
   const [query, setQuery] = useState("");
   const [sorts, setSorts] = useState<Partial<Record<View, Sort>>>({});
@@ -52,7 +49,7 @@ export function ReferenceDataPage() {
     : { column: view === "rooms" ? 0 : 1, direction: "ascending" });
   const search = query.trim().toLowerCase();
   const exams = reference.exams.filter((exam) =>
-    [exam.title, exam.code, exam.program, exam.spo, exam.examiner].some((value) => value.toLowerCase().includes(search)),
+    [exam.title, exam.code, exam.program, exam.spo, exam.examiner, ...(exam.tags ?? [])].some((value) => value.toLowerCase().includes(search)),
   );
   const mappedGroups = new Map<string, string[]>();
   for (const exam of reference.exams) {
@@ -64,7 +61,7 @@ export function ReferenceDataPage() {
   }
   let headers: string[];
   let records: {
-    id: string; cells: (string | number)[]; edit: EditableReference; name: string;
+    id: string; cells: ReactNode[]; edit: EditableReference; name: string;
     sortValues?: Record<number, string>;
   }[];
   if (view === "rooms") {
@@ -111,7 +108,9 @@ export function ReferenceDataPage() {
       id: referenceKey("exams", exam), edit: { kind: "exams", row: exam }, name: exam.title,
       sortValues: { 1: exam.program.trim(), 3: requirementKey(exam.requirement), 4: exam.format },
       cells: [
-        `${exam.code} · ${exam.title}`, exam.program, [exam.spo, exam.semester].filter(Boolean).join(" / ") || "—",
+        `${exam.code} · ${exam.title}`,
+        <div className="grid gap-1">{exam.program}<Labels labels={exam.tags} /></div>,
+        [exam.spo, exam.semester].filter(Boolean).join(" / ") || "—",
         exam.requirement ? t(exam.requirement) : "—", t({ written: "Written", digital: "Digital", other: "Other" }[exam.format]),
         exam.duration ? `${exam.duration} min` : "—", [exam.examiner, exam.secondExaminer].filter(Boolean).join(" / ") || t("Unassigned"),
         (mappedGroups.get(sharedCode(exam.code, reference)) ?? []).filter((member) => member !== `${exam.program} (${exam.code})`).join(", ") || "—",
@@ -142,7 +141,7 @@ export function ReferenceDataPage() {
       </NavLink>)}
     </nav>
     {view === "exams" && <>
-      <Input className="max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search exams, programs or examiners")} aria-label={t("Search exam definitions")} />
+      <Input className="max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search exams, programs, labels or examiners")} aria-label={t("Search exam definitions")} />
     </>}
     {records.length ? <div className="overflow-hidden rounded-lg border bg-card">
       <Table>
@@ -167,22 +166,7 @@ export function ReferenceDataPage() {
           onClick={() => setEditing(record.edit)}><Pencil /> {t("Edit")}</Button></TableCell>}</TableRow>)}</TableBody>
       </Table>
     </div> : <Notice>{view === "exams" && query ? t("No exams match your search.") : t("No records yet. Use Import Data to add a file.")}</Notice>}
-    {history.length > 0 && <section className="grid gap-2" aria-label={t("Import history")}>
-      <h2 className="text-sm font-medium">{t("Import history")}</h2>
-      {history.map((item) => <div className="grid gap-2 rounded-md border px-3 py-2" key={item.id}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            {new Date(item.date).toLocaleDateString(language)} · {t(IMPORT_LABELS[item.kind])} · {item.file} · {item.count} {t("rows")}
-           {item.undone && ` · ${t("Undone")}`}
-          </p>
-          {canEdit && undoId === item.id && <Button size="sm" variant="outline" onClick={() => undo(item.id)}>{t("Undo import")}</Button>}
-        </div>
-        {item.audit && <details className="text-sm">
-          <summary className="cursor-pointer font-medium">{t("Import report")}</summary>
-          <div className="mt-2"><ImportAuditDetails audit={item.audit} /></div>
-        </details>}
-      </div>)}
-    </section>}
+    {history.length > 0 && <ImportHistory records={history} canEdit={canEdit} />}
     {editing && <EditReferenceDialog entry={editing} onClose={() => setEditing(undefined)} />}
     {opened && <ImportDialog initialKind={view} onClose={() => setOpened(false)} />}
   </div>;

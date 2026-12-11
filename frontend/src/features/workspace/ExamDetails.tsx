@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatDisplayDateWithWeekday } from "@/features/planning/draft/capacity";
 import { RoomBatchFields, type BatchRow } from "./RoomBatchFields";
-import { Field, Notice, Select } from "./fields";
+import { Field, Labels, Notice, Select } from "./fields";
 import { sittingRuleLabels, sittingRooms, type ExamEvent, type Proposal, type Sitting, type SittingRule } from "./model";
 import { examDates, sittingProblems, planExamSittings, suggestPlacements } from "./scheduling";
 
@@ -108,6 +108,7 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
     <SheetContent className="overflow-y-auto sm:max-w-md">
       <SheetHeader><SheetTitle>{event.title}</SheetTitle>
         <SheetDescription>{event.code} · {event.programs.join(", ") || t("Planning cycle")} · {t("Sitting")} {sittingNumber}</SheetDescription>
+        <Labels labels={event.tags} />
       </SheetHeader>
       <form className="grid gap-4 px-4 pb-4" onSubmit={(e) => {
         e.preventDefault();

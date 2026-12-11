@@ -56,7 +56,7 @@ export function AppSidebar() {
                   <SidebarMenuButton
                     asChild
                     tooltip={t(item.title)}
-                    className="relative h-9 text-sidebar-foreground/80 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:before:opacity-100"
+                    className="h-9 text-sidebar-foreground/75 transition-[background-color,color,transform] hover:bg-sidebar-hover hover:text-sidebar-foreground active:scale-[0.98] active:bg-sidebar-pressed active:text-sidebar-foreground [&_svg]:text-sidebar-muted hover:[&_svg]:text-sidebar-foreground aria-[current=page]:bg-sidebar-selected aria-[current=page]:font-medium aria-[current=page]:text-sidebar-selected-foreground aria-[current=page]:hover:bg-sidebar-selected-hover aria-[current=page]:[&_svg]:text-sidebar-selected-icon"
                   >
                     <NavLink to={item.to} end={item.to === "/"}>
                       <item.icon />
