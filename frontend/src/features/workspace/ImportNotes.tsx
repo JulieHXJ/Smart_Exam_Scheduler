@@ -47,7 +47,7 @@ export function ImportNotes({ notes }: { notes: string[] }) {
   const legend = [...new Set(tables.flatMap((note) => note.counts.map((count) => count.label)))]
     .filter((label) => EXPLANATIONS[label]);
   return <div className="grid gap-3 rounded-md bg-muted/60 px-4 py-3 text-sm">
-    {texts.map((note, index) => <p key={index} className="text-muted-foreground">{note.text}</p>)}
+    {texts.map((note, index) => <p key={index} className="text-muted-foreground">{t(note.text)}</p>)}
     {tables.length > 0 && <div className={cn("grid gap-x-8 gap-y-3", tables.length > 1 && "sm:grid-cols-2")}>
       {tables.map((note, index) => <div key={index} className="grid content-start gap-1">
         {note.heading && <p className="pb-0.5 font-medium">{note.heading}</p>}

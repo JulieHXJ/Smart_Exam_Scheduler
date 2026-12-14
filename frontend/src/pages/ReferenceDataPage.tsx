@@ -50,7 +50,7 @@ export function ReferenceDataPage() {
     headers = ["Semester", "Exam", "Exam code", "Study group", "Date", "Start", "Room / format"];
     records = reference.history.map((item) => ({
       id: referenceKey("history", item), edit: { kind: "history", row: item }, name: item.title || item.code, cells: [
-        [item.term, item.sourceStatus].filter(Boolean).join(" · "),
+        [item.term, item.sourceStatus && t(item.sourceStatus)].filter(Boolean).join(" · "),
         item.title || "—", item.code || "—", item.group || "—", item.date, item.start, item.room || "—",
       ],
     }));
