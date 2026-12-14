@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
+import { ImportNotes } from "./ImportNotes";
 import { MappingReview } from "./MappingReview";
 import { StudyPlanReview } from "./StudyPlanReview";
 import { leftOutCount, type Cycle, type ExamDefinition, type HistoricalEntry, type ImportAudit, type ImportBatch, type ImportKind, type Mapping, type Room } from "./model";
@@ -317,9 +318,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         </>}
 
         {step === "check" && batch && <>
-          {notes.length > 0 && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-            {notes.map((note, index) => <li key={index}>{note}</li>)}
-          </ul>}
+          <ImportNotes notes={notes} />
           {batch.kind === "registrations" && batch.historical && <Notice>
             {t("Historical test data")} · {batch.sourceTerm ?? t("Source semester unknown")}
           </Notice>}

@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { Notice } from "./fields";
 import { IMPORT_LABELS } from "./import-data";
+import { ImportNotes } from "./ImportNotes";
 import { leftOutCount, type ImportAudit, type ImportRecord, type ReferenceData, type UndoResult } from "./model";
 import { latestImport, useWorkspace } from "./store";
 
@@ -66,9 +67,7 @@ function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
         <RecordStatus record={record} />
       </SheetHeader>
       <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6">
-        {!!record.audit?.notes.length && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-          {record.audit.notes.map((note, index) => <li key={index}>{note}</li>)}
-        </ul>}
+        <ImportNotes notes={record.audit?.notes ?? []} />
         {sections.length > 0 ? <>
           <div role="tablist" aria-label={t("Import report")} className="flex flex-wrap gap-1.5">
             {sections.map((section) => {
