@@ -24,6 +24,7 @@ const SECTIONS: { id: Exclude<keyof ImportAudit, "notes">; label: string; tone: 
   { id: "manuallyApproved", label: "Approved in review", tone: "teal" },
   { id: "review", label: "Needed review", tone: "amber" },
   { id: "excluded", label: "Excluded", tone: "neutral" },
+  { id: "deselected", label: "Unticked by you", tone: "neutral" },
   { id: "prerequisites", label: "BZV", tone: "neutral" },
 ];
 
@@ -87,7 +88,7 @@ function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
           </div>
           <ul role="tabpanel" className="divide-y rounded-md border">
             {entries.map((line, index) => {
-              const entry = parseEntry(line);
+              const entry = parseEntry(line.split(" · ").map((part) => t(part)).join(" · "));
               return <li key={index} className="grid gap-1 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-sm font-medium">{entry.title}</span>

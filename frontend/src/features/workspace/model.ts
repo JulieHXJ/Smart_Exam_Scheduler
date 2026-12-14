@@ -199,6 +199,8 @@ export type ImportAudit = {
   excluded?: string[];
   prerequisites?: string[];
   manuallyApproved?: string[];
+  /** Rows the user unticked in the check step. */
+  deselected?: string[];
 };
 
 /** One row an import added (no before) or replaced. Undo restores before while the row still equals after. */
@@ -220,14 +222,14 @@ export type UndoResult = { file: string; restored: number; kept: number };
 /** Undo data is kept for this many of the most recent imports, to bound browser storage. */
 export const UNDO_LIMIT = 20;
 
-/** Rows of an import that were neither imported nor approved: review rows plus excluded rows. */
+/** Rows of an import that were neither imported nor approved: review and excluded rows, plus rows the user unticked. */
 /** "IN SPO 2019": SPO values arrive as "2019" from study plans and as "SPO 2024" from spreadsheets. */
 export function spoLabel(exam: Pick<ExamDefinition, "program" | "spo">) {
   return `${exam.program} ${/^spo\b/i.test(exam.spo) ? exam.spo : `SPO ${exam.spo}`}`;
 }
 
 export function leftOutCount(audit?: ImportAudit, approved = audit?.manuallyApproved?.length ?? 0) {
-  return Math.max(0, (audit?.review?.length ?? 0) + (audit?.excluded?.length ?? 0) - approved);
+  return Math.max(0, (audit?.review?.length ?? 0) + (audit?.excluded?.length ?? 0) - approved) + (audit?.deselected?.length ?? 0);
 }
 
 export function termLabel(term: Term, year: number) {
