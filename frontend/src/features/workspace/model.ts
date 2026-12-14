@@ -215,7 +215,7 @@ export type ImportRecord = {
   changes?: ReferenceChange[];
 };
 
-export type UndoResult = { undone: number; restored: number; kept: number };
+export type UndoResult = { file: string; restored: number; kept: number };
 
 /** Undo data is kept for this many of the most recent imports, to bound browser storage. */
 export const UNDO_LIMIT = 20;

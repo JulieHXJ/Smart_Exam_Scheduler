@@ -1,15 +1,16 @@
 import { useI18n } from "@/features/language/language";
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Notice } from "./fields";
 import { IMPORT_LABELS } from "./import-data";
-import { leftOutCount, UNDO_LIMIT, type ImportAudit, type ImportRecord, type UndoResult } from "./model";
-import { useWorkspace } from "./store";
+import { leftOutCount, type ImportAudit, type ImportRecord, type ReferenceData, type UndoResult } from "./model";
+import { latestImport, useWorkspace } from "./store";
+
+type ReferenceKind = keyof ReferenceData;
 
 type Tone = "teal" | "amber" | "neutral";
 const TONES: Record<Tone, { dot: string; chip: string }> = {
@@ -48,8 +49,8 @@ function RecordStatus({ record }: { record: ImportRecord }) {
   </span>;
 }
 
-function ImportDetails({ record, canUndo, onUndo, onClose }: {
-  record: ImportRecord; canUndo: boolean; onUndo: () => void; onClose: () => void;
+function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
+  record: ImportRecord; canUndo: boolean; undoNote?: string; onUndo: () => void; onClose: () => void;
 }) {
   const { language, t } = useI18n();
   const sections = SECTIONS.filter((section) => record.audit?.[section.id]?.length);
@@ -100,96 +101,70 @@ function ImportDetails({ record, canUndo, onUndo, onClose }: {
           </ul>
         </> : <Notice>{t("This import has no detailed report.")}</Notice>}
       </div>
-      {canUndo && <div className="flex justify-end border-t px-6 py-4">
+      {canUndo ? <div className="flex justify-end border-t px-6 py-4">
         <Button variant="destructive" onClick={onUndo}>{t("Undo this import")}</Button>
-      </div>}
+      </div> : undoNote && <p className="border-t px-6 py-4 text-sm text-muted-foreground">{undoNote}</p>}
     </SheetContent>
   </Sheet>;
 }
 
-export function ImportHistory({ records, canEdit }: { records: ImportRecord[]; canEdit: boolean }) {
+export function ImportHistory({ kind, records, canEdit }: { kind: ReferenceKind; records: ImportRecord[]; canEdit: boolean }) {
   const { language, t } = useI18n();
-  const undoImports = useWorkspace((state) => state.undoImports);
+  const undoLatestImport = useWorkspace((state) => state.undoLatestImport);
   const legacyUndo = useWorkspace((state) => state.referenceImportUndo?.id);
-  const [selected, setSelected] = useState<string[]>([]);
   const [opened, setOpened] = useState<ImportRecord>();
-  const [confirming, setConfirming] = useState<string[]>();
+  const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<UndoResult>();
-  const undoable = (record: ImportRecord) => canEdit && !record.undone && (!!record.changes || record.id === legacyUndo);
-  const candidates = records.filter(undoable).map((record) => record.id);
-  const chosen = selected.filter((id) => candidates.includes(id));
-  const allChosen = candidates.length > 0 && chosen.length === candidates.length;
-  const toggle = (id: string, on: boolean) => setSelected((current) => on ? [...current, id] : current.filter((item) => item !== id));
-  const confirmFiles = records.filter((record) => confirming?.includes(record.id));
+  // Last in, first out: only the newest import of this kind can be undone, and only while its changes are kept.
+  const latest = latestImport(records, kind);
+  const undoable = canEdit && !!latest && (!!latest.changes || latest.id === legacyUndo) ? latest : undefined;
+  const current = opened && (records.find((record) => record.id === opened.id) ?? opened);
 
   return <section className="grid gap-3" aria-labelledby="import-history">
-    <h2 id="import-history" className="text-sm font-medium">{t("Import history")}</h2>
+    <div className="flex min-h-8 items-center justify-between gap-3">
+      <h2 id="import-history" className="text-sm font-medium">{t("Import history")}</h2>
+      {undoable && <Button size="sm" variant="outline" onClick={() => setConfirming(true)}><Undo2 /> {t("Undo last import")}</Button>}
+    </div>
     {result && <Notice>{[
-      t("{count} imports undone", { count: result.undone }),
+      t("{file} undone", { file: result.file }),
       t("{count} rows restored", { count: result.restored }),
       result.kept > 0 && t("{count} rows kept because they changed after the import", { count: result.kept }),
     ].filter(Boolean).join(" · ")}</Notice>}
-    <div className="overflow-hidden rounded-lg border bg-card">
-      {canEdit && <div className="flex h-12 items-center gap-3 border-b px-4">
-        <Checkbox aria-label={t("Select all imports that can be undone")} disabled={!candidates.length}
-          checked={allChosen ? true : chosen.length ? "indeterminate" : false}
-          onCheckedChange={(value) => setSelected(value === true ? candidates : [])} />
-        <span className="flex-1 text-sm text-muted-foreground tabular-nums">
-          {chosen.length ? t("{count} selected", { count: chosen.length }) : t("Select imports to undo them")}
-        </span>
-        {chosen.length > 0 && <>
-          <Button size="sm" variant="ghost" onClick={() => setSelected([])}>{t("Clear")}</Button>
-          <Button size="sm" variant="destructive" onClick={() => setConfirming(chosen)}>
-            {t("Undo {count} imports", { count: chosen.length })}
-          </Button>
-        </>}
-      </div>}
-      <ul className="divide-y">
-        {records.map((record) => {
-          const canUndo = undoable(record);
-          const isSelected = chosen.includes(record.id);
-          return <li key={record.id} className={cn("flex items-center gap-3 pl-4 transition-colors",
-            isSelected ? "bg-brand-soft" : "hover:bg-hover")}>
-            {canEdit && <Checkbox checked={isSelected} disabled={!canUndo}
-              aria-label={t("Select {file}", { file: record.file })}
-              title={canUndo ? undefined : record.undone ? t("Already undone") : t("Undo is kept for the {count} most recent imports", { count: UNDO_LIMIT })}
-              onCheckedChange={(value) => toggle(record.id, value === true)} />}
-            <button type="button" onClick={() => setOpened(record)}
-              className="flex min-w-0 flex-1 items-center gap-4 py-3 pr-4 text-left outline-none focus-visible:bg-hover active:bg-pressed">
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className={cn("truncate text-sm font-medium", record.undone && "text-muted-foreground line-through")}>{record.file}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {new Date(record.date).toLocaleDateString(language)} · {t(IMPORT_LABELS[record.kind])}
-                </span>
-              </span>
-              <RecordStatus record={record} />
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            </button>
-          </li>;
-        })}
-      </ul>
-    </div>
+    <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+      {records.map((record) => <li key={record.id}>
+        <button type="button" onClick={() => setOpened(record)}
+          className="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors outline-none hover:bg-hover focus-visible:bg-hover active:bg-pressed">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className={cn("truncate text-sm font-medium", record.undone && "text-muted-foreground line-through")}>{record.file}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {new Date(record.date).toLocaleDateString(language)} · {t(IMPORT_LABELS[record.kind])}
+            </span>
+          </span>
+          <RecordStatus record={record} />
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      </li>)}
+    </ul>
 
-    {opened && <ImportDetails record={records.find((record) => record.id === opened.id) ?? opened}
-      canUndo={undoable(records.find((record) => record.id === opened.id) ?? opened)}
-      onUndo={() => setConfirming([opened.id])} onClose={() => setOpened(undefined)} />}
+    {current && <ImportDetails record={current} canUndo={current.id === undoable?.id}
+      undoNote={canEdit && !current.undone && current.kind !== "registrations"
+        ? t(current.id === latest?.id ? "Undo is no longer available for this import." : "Only the most recent import can be undone. Undo the newer imports first.")
+        : undefined}
+      onUndo={() => setConfirming(true)} onClose={() => setOpened(undefined)} />}
 
-    <Dialog open={!!confirming} onOpenChange={() => setConfirming(undefined)}>
+    <Dialog open={confirming && !!undoable} onOpenChange={() => setConfirming(false)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("Undo {count} imports?", { count: confirming?.length ?? 0 })}</DialogTitle>
-          <DialogDescription>{t("This removes the rows these imports added and restores the rows they replaced. Rows edited since the import stay as they are.")}</DialogDescription>
+          <DialogTitle>{t("Undo the import of {file}?", { file: undoable?.file ?? "" })}</DialogTitle>
+          <DialogDescription>{t("This removes the rows this import added and restores the rows it replaced. Rows edited since the import stay as they are.")}</DialogDescription>
         </DialogHeader>
-        <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm">
-          {confirmFiles.map((record) => <li key={record.id} className="truncate">{record.file}</li>)}
-        </ul>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setConfirming(undefined)}>{t("Cancel")}</Button>
+          <Button variant="outline" onClick={() => setConfirming(false)}>{t("Cancel")}</Button>
           <Button className="bg-destructive text-white hover:bg-destructive/90" onClick={() => {
-            setResult(undoImports(confirming ?? []));
-            setSelected([]);
-            setConfirming(undefined);
-          }}>{t("Undo {count} imports", { count: confirming?.length ?? 0 })}</Button>
+            setResult(undoLatestImport(kind));
+            setConfirming(false);
+            setOpened(undefined);
+          }}>{t("Undo import")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

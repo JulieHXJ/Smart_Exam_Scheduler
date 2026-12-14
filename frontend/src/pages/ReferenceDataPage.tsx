@@ -166,7 +166,7 @@ export function ReferenceDataPage() {
           onClick={() => setEditing(record.edit)}><Pencil /> {t("Edit")}</Button></TableCell>}</TableRow>)}</TableBody>
       </Table>
     </div> : <Notice>{view === "exams" && query ? t("No exams match your search.") : t("No records yet. Use Import Data to add a file.")}</Notice>}
-    {history.length > 0 && <ImportHistory records={history} canEdit={canEdit} />}
+    {history.length > 0 && <ImportHistory kind={view} records={history} canEdit={canEdit} />}
     {editing && <EditReferenceDialog entry={editing} onClose={() => setEditing(undefined)} />}
     {opened && <ImportDialog initialKind={view} onClose={() => setOpened(false)} />}
   </div>;
