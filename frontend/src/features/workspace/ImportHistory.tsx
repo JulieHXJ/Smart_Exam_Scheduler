@@ -125,7 +125,7 @@ export function ImportHistory({ kind, records, canEdit }: { kind: ReferenceKind;
       <h2 id="import-history" className="text-sm font-medium">{t("Import history")}</h2>
       {undoable && <Button size="sm" variant="outline" onClick={() => setConfirming(true)}><Undo2 /> {t("Undo last import")}</Button>}
     </div>
-    {result && <Notice>{[
+    {result && <Notice error={!!result.error}>{result.error ? t(result.error) : [
       t("{file} undone", { file: result.file }),
       t("{count} rows restored", { count: result.restored }),
       result.kept > 0 && t("{count} rows kept because they changed after the import", { count: result.kept }),

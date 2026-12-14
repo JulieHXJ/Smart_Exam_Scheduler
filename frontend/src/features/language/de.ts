@@ -517,6 +517,7 @@ export const german: Readonly<Record<string, string>> = {
   "Undo the import of {file}?": "Import von {file} rückgängig machen?",
   "This removes the rows this import added and restores the rows it replaced. Rows edited since the import stay as they are.": "Dadurch werden die hinzugefügten Zeilen entfernt und ersetzte Zeilen wiederhergestellt. Seit dem Import bearbeitete Zeilen bleiben unverändert.",
   "Only the most recent import can be undone. Undo the newer imports first.": "Nur der letzte Import kann rückgängig gemacht werden. Machen Sie zuerst die neueren Importe rückgängig.",
+  "Undo would create a circular exam mapping. Adjust the manually edited mappings and try again. No data was changed.": "Das Rückgängigmachen würde eine zyklische Prüfungszuordnung erzeugen. Passen Sie die manuell bearbeiteten Zuordnungen an und versuchen Sie es erneut. Es wurden keine Daten geändert.",
   "Undo is no longer available for this import.": "Dieser Import kann nicht mehr rückgängig gemacht werden.",
   "{count} rows restored": "{count} Zeilen wiederhergestellt",
   "{count} rows kept because they changed after the import": "{count} Zeilen beibehalten, weil sie nach dem Import geändert wurden",
