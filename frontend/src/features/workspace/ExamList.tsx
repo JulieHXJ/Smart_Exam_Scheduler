@@ -1,7 +1,7 @@
 import { useI18n } from "@/features/language/language";
 import { useState } from "react";
 import { Labels, Notice } from "./fields";
-import type { ExamDefinition } from "./model";
+import { spoLabel, type ExamDefinition } from "./model";
 import { sortRows, useListControls, type SortOption } from "./list-controls";
 import { DetailsSheet, ListToolbar, RecordRow } from "./ReferenceRows";
 import { sharedCode } from "./scheduling";
@@ -20,11 +20,6 @@ function requirementKey(requirement: string) {
   if (/\b(elective|wahlpflicht\w*|wahlfach|fwp|awpf|wpm)\b/i.test(requirement)) return "Elective";
   if (/\b(mandatory|compulsory|pflicht\w*)\b/i.test(requirement)) return "Mandatory";
   return requirement.trim();
-}
-
-/** SPO values arrive as "2019" from study plans and as "SPO 2024" from spreadsheets. */
-function spoLabel(exam: ExamDefinition) {
-  return `${exam.program} ${/^spo\b/i.test(exam.spo) ? exam.spo : `SPO ${exam.spo}`}`;
 }
 
 export function ExamList({ canEdit }: { canEdit: boolean }) {

@@ -1,7 +1,7 @@
 import { useI18n } from "@/features/language/language";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ExamPicker } from "./ExamPicker";
 import { Field, Notice } from "./fields";
 import type { ExamDefinition, Mapping, MappingReviewEndpoint, MappingReviewRow } from "./model";
 
@@ -14,26 +14,14 @@ function ExamNumber({ side, endpoint, exams, value, disabled, onChange }: {
   onChange: (value: string) => void;
 }) {
   const { t } = useI18n();
-  const listId = useId();
-  const options = exams.filter((exam) => /^\d+$/.test(exam.code)
-    && exam.program.trim().toUpperCase() === endpoint.program
-    && exam.spo.trim() === endpoint.spo);
-  const orderedOptions = [...options].sort((a, b) =>
-    Number(endpoint.candidates.includes(b.code)) - Number(endpoint.candidates.includes(a.code))
-    || a.title.localeCompare(b.title));
   return <div className="min-w-0 space-y-1">
     <p className="text-sm font-medium">{endpoint.title}</p>
     <p className="text-xs text-muted-foreground">{endpoint.program || t("Unknown programme")} · SPO {endpoint.spo}</p>
     <Field label={t(side === "Original" ? "Original exam number" : "Shared exam number")}>
-      <Input value={value} inputMode="numeric" list={listId} disabled={disabled || !endpoint.program}
-        placeholder={t("Choose or enter official number")} onChange={(event) => onChange(event.target.value)} />
+      <ExamPicker value={value} exams={exams} program={endpoint.program} spo={endpoint.spo} suggested={endpoint.candidates}
+        disabled={disabled || !endpoint.program} placeholder={t("Choose or enter official number")} onChange={onChange} />
     </Field>
-    <datalist id={listId}>
-      {orderedOptions.map((exam) => <option key={exam.code} value={exam.code}>{exam.title}</option>)}
-    </datalist>
     {!endpoint.code && endpoint.workbookCode && <p className="text-xs text-muted-foreground">{t("Workbook value:")} {endpoint.workbookCode}</p>}
-    {!!endpoint.candidates.length && !endpoint.code && <p className="text-xs text-muted-foreground">{t("Matching numbers in the exam list:")} {endpoint.candidates.join(", ")}
-    </p>}
   </div>;
 }
 

@@ -221,6 +221,11 @@ export type UndoResult = { file: string; restored: number; kept: number };
 export const UNDO_LIMIT = 20;
 
 /** Rows of an import that were neither imported nor approved: review rows plus excluded rows. */
+/** "IN SPO 2019": SPO values arrive as "2019" from study plans and as "SPO 2024" from spreadsheets. */
+export function spoLabel(exam: Pick<ExamDefinition, "program" | "spo">) {
+  return `${exam.program} ${/^spo\b/i.test(exam.spo) ? exam.spo : `SPO ${exam.spo}`}`;
+}
+
 export function leftOutCount(audit?: ImportAudit, approved = audit?.manuallyApproved?.length ?? 0) {
   return Math.max(0, (audit?.review?.length ?? 0) + (audit?.excluded?.length ?? 0) - approved);
 }
