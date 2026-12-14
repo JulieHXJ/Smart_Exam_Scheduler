@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, Notice, Select } from "./fields";
-import type { EditableReference } from "./model";
+import { parseTags, type EditableReference } from "./model";
 import { useWorkspace } from "./store";
 
 export function EditReferenceDialog({ entry, onClose }: { entry: EditableReference; onClose: () => void }) {
   const { t } = useI18n();
   const [row, setRow] = useState(entry.row);
+  const [labels, setLabels] = useState("tags" in entry.row ? (entry.row.tags ?? []).join(", ") : "");
   const [error, setError] = useState("");
   const save = useWorkspace((state) => state.editReference);
 
@@ -37,7 +38,11 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
           return setError("Enter a semester, date, start time and exam title or number.");
         }
         if (entry.kind !== "history") values.code = String(values.code).toUpperCase();
-        if (entry.kind === "exams") values.program = String(values.program).toUpperCase();
+        if (entry.kind === "exams") {
+          values.program = String(values.program).toUpperCase();
+          const tags = parseTags(labels);
+          if (tags.length) values.tags = tags; else delete values.tags;
+        }
         if (entry.kind === "mappings") {
           values.sharedCode = String(values.sharedCode).toUpperCase();
           if (values.code !== entry.row.code) delete values.sourceTitle;
@@ -52,6 +57,7 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
             {input(t("Programme code"), row.program, (program) => setRow({ ...row, program }), { required: true })}
           </div>
           {input(t("Exam title"), row.title, (title) => setRow({ ...row, title }), { required: true })}
+          {input(t("Labels"), labels, setLabels, { placeholder: t("Systems Engineering, Wirtschaftsinformatik") })}
           <div className="grid grid-cols-2 gap-3">
             {input(t("SPO version"), row.spo, (spo) => setRow({ ...row, spo }), { required: true })}
             {input(t("Recommended semester"), row.semester, (semester) => setRow({ ...row, semester }))}

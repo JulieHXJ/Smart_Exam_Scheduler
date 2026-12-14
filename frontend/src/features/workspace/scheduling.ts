@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { getExaminationDates, slotMinutes, toMinutes } from "@/features/planning/draft/capacity";
 import { validateConfig } from "@/features/planning/draft/validation";
-import { nextProposalVersion, sittingKey, sittingRoomLabel, sittingRooms, type Constraints, type Cycle, type ExamEvent, type Mapping, type Proposal, type ReferenceData, type Sitting } from "./model";
+import { mergeTags, nextProposalVersion, sittingKey, sittingRoomLabel, sittingRooms, type Constraints, type Cycle, type ExamEvent, type Mapping, type Proposal, type ReferenceData, type Sitting } from "./model";
 
 export function examDates(constraints: Constraints) {
   return [...new Set(constraints.periods.flatMap(({ start, end }) =>
@@ -114,6 +114,7 @@ function prepareEvents(cycle: Cycle, reference: ReferenceData, referenceRevision
       code,
       title: definition.title,
       programs: [...new Set(definitions.map((exam) => exam.program))],
+      tags: mergeTags(...definitions.map((exam) => exam.tags)),
       cohorts: definitions.map((entry) => ({
         program: entry.program.trim().toUpperCase(), semester: entry.semester.trim(),
         compulsory: /\b(mandatory|compulsory|pflicht|pflichtmodul|pflichtmodule)\b/i.test(entry.requirement),
