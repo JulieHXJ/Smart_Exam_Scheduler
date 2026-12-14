@@ -59,6 +59,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const [kind, setKind] = useState(initialKind);
   const [file, setFile] = useState<File>();
   const [historical, setHistorical] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [sheets, setSheets] = useState<ImportSheet[]>([]);
   const [sheetIndex, setSheetIndex] = useState(0);
   const [headerRow, setHeaderRow] = useState("1");
@@ -219,6 +220,15 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     onClose();
   }
 
+  // Programmes and SPOs in an exam import, e.g. "BIS SPO 2019 · 12 exams", shown again before importing.
+  const planCounts = new Map<string, number>();
+  if (batch?.kind === "exams") {
+    for (const exam of rows as ExamDefinition[]) {
+      const plan = `${exam.program} SPO ${exam.spo}`;
+      planCounts.set(plan, (planCounts.get(plan) ?? 0) + 1);
+    }
+  }
+  const plans = [...planCounts].map(([plan, count]) => t("{plan} · {count} exams", { plan, count }));
   const position = steps.indexOf(step);
   const next = steps[position + 1];
   const back = steps[position - 1];
@@ -407,11 +417,30 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
             : <Button disabled={!file || busy} onClick={() => void readFile()}>
               {busy ? t("Reading file…") : automatic || (kind === "history" && !isDemo) ? t("Preview import") : t("Read file")}
             </Button>
-          : step === "import" ? <Button disabled={!rows.length} onClick={applyImport}>{t("Import {count} rows", { count: rows.length })}</Button>
+          : step === "import" ? <Button disabled={!rows.length} onClick={() => setConfirming(true)}>{t("Import {count} rows", { count: rows.length })}</Button>
             : next && <Button onClick={() => setStep(next)}>
               {next === "review" && reviewCount ? t("Review {count} rows", { count: reviewCount }) : t("Continue")}
             </Button>}
       </DialogFooter>
     </DialogContent>
+
+    {/* A last look at the file name, so a wrong file (e.g. another SPO) is caught before it changes the data. */}
+    <Dialog open={confirming} onOpenChange={setConfirming}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="break-all">{t("Import {file}?", { file: file?.name ?? "" })}</DialogTitle>
+          <DialogDescription>{t("Check that this is the right file. {count} rows will be added to {target}.", {
+            count: rows.length, target: t(IMPORT_LABELS[batch?.kind ?? kind]),
+          })}</DialogDescription>
+        </DialogHeader>
+        {plans.length > 0 && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm">
+          {plans.map((plan) => <li key={plan} className="tabular-nums">{plan}</li>)}
+        </ul>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setConfirming(false)}>{t("Back")}</Button>
+          <Button onClick={() => { setConfirming(false); applyImport(); }}>{t("Import {count} rows", { count: rows.length })}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </Dialog>;
 }
