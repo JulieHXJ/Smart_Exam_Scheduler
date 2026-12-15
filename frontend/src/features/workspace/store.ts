@@ -53,6 +53,23 @@ export function latestImport(imports: ImportRecord[], kind: ImportRecord["kind"]
   return imports.find((record) => record.kind === kind && !record.undone);
 }
 
+/** Validate the complete candidate graph before committing a mapping undo. */
+function hasMappingLoop(rows: ReferenceData["mappings"]) {
+  const links = new Map(rows.map(({ code, sharedCode }) => [code, sharedCode]));
+  const checked = new Set<string>();
+  for (const start of links.keys()) {
+    const path = new Set<string>();
+    let cursor: string | undefined = start;
+    while (cursor !== undefined && !checked.has(cursor)) {
+      if (path.has(cursor)) return true;
+      path.add(cursor);
+      cursor = links.get(cursor);
+    }
+    for (const code of path) checked.add(code);
+  }
+  return false;
+}
+
 type WorkspaceStore = {
   reference: ReferenceData;
   referenceRevision: number;
@@ -162,6 +179,14 @@ export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
           ? rows.map((row, position) => position === index ? change.before! : row)
           : rows.filter((_, position) => position !== index);
         result.restored += 1;
+      }
+      // Restoring old rows alongside preserved manual edits can introduce a loop.
+      // Reject the whole undo so neither data nor its undo history is partly changed.
+      if (kind === "mappings" && hasMappingLoop(rows as ReferenceData["mappings"])) {
+        return {
+          file: record.file, restored: 0, kept: 0,
+          error: "Undo would create a circular exam mapping. Adjust the manually edited mappings and try again. No data was changed.",
+        };
       }
       set({
         reference: { ...get().reference, [kind]: rows },

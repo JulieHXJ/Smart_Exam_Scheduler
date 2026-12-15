@@ -256,3 +256,42 @@ def test_study_plan_preview_returns_manual_review_metadata(monkeypatch):
     assert other["suggestedFormat"] is None
     assert other["suggestedDuration"] is None
     assert len(result["audit"]["review"]) == 3
+
+
+
+def test_study_plan_preview_keeps_unconfirmed_spo_out_of_import_actions(monkeypatch):
+    def pdf_rows(path, filename):
+        _, plans, warnings = study_plan_pdf.read_plans(
+            "Systems Engineering (Bachelor) SPO20224", "Prüfungsnummern SE SPO2022 mit 16xxxxx",
+        )
+        return {
+            "plans": plans, "warnings": warnings, "kind": "compulsory",
+            "source_file": filename, "source_term": "Wintersemester 2026/2027",
+        }, [
+            study_plan_pdf.SourceRow(
+                1, 1, "Fixed exam", "1607100", "", "",
+                "Schriftliche Prüfung, 60 Minuten", "", "", spo_scope="2022",
+            ),
+            study_plan_pdf.SourceRow(
+                1, 1, "Portfolio exam", "1607200", "", "",
+                "Portfolioprüfung: Schriftliche Prüfung, 60 Minuten", "", "", spo_scope="2022",
+            ),
+        ]
+
+    monkeypatch.setattr(study_plan_pdf, "_read_pdf", pdf_rows)
+    app.dependency_overrides[require_admin] = lambda: {"role": "admin"}
+    try:
+        with TestClient(app) as client:
+            response = preview(client, "exams", b"fixture", "SE.pdf")
+    finally:
+        app.dependency_overrides.pop(require_admin)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert [(row["spo"], row["code"]) for row in result["rows"]] == [("2022", "1607100")]
+    assert [(row["spo"], row["code"]) for row in result["reviewRows"]] == [("2022", "1607200")]
+    assert any("SE SPO 2024" in note and "0 ready" in note for note in result["notes"])
+    assert any("Confirm the exam numbers before importing" in note for note in result["notes"])
+    candidates = [row for row in result["audit"]["review"] if row.startswith("SE SPO 2024")]
+    assert len(candidates) == 2
+    assert any("1607100" in row and "unconfirmed" in row for row in candidates)

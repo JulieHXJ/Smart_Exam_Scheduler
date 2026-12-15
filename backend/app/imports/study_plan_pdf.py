@@ -107,8 +107,8 @@ class Plan:
     program: str
     spo: str
     prefix: str | None = None
-    # The SPO whose exam numbers and scoped rows this plan shares, when the
-    # title names an SPO that the exam-number line does not list.
+    # A listed SPO used to find candidate rows when this SPO has no confirmed
+    # exam numbers of its own.
     shares: str | None = None
 
     @property
@@ -241,7 +241,8 @@ def read_plans(title: str, intro: str) -> tuple[str, list[Plan], list[Warning]]:
             plans.append(Plan(programs[0], year, newest.prefix, newest.spo))
             warnings.append(((programs[0], year),
                 f"{programs[0]} SPO {year} is in the heading but not in the exam-number line; "
-                f"it uses the SPO {newest.spo} exam numbers."))
+                f"SPO {newest.spo} is used to find candidate rows. "
+                "Confirm the exam numbers before importing."))
         else:
             plans.append(Plan(programs[0], year))
     return ("compulsory" if years else "elective"), plans, warnings
@@ -279,8 +280,8 @@ def infer_prefixes(rows: list[SourceRow], plans: list[Plan]) -> list[Plan]:
             common = Counter(number[:length] for number in numbers).most_common(1)
             found.append(plan.prefix or (common[0][0] if common and common[0][1] >= 0.8 * len(numbers) else None))
         if None not in found and not any(a != b and b.startswith(a) for a in found for b in found) and len(set(found)) == len(found):
-            prefixes = {plan.spo: prefix for plan, prefix in zip(listed, found)}
-            return [replace(plan, prefix=prefixes[plan.column]) for plan in plans]
+            prefixes = {(plan.program, plan.spo): prefix for plan, prefix in zip(listed, found)}
+            return [replace(plan, prefix=prefixes[(plan.program, plan.column)]) for plan in plans]
     raise ValueError("cannot tell which exam number belongs to which SPO from the exam-number line and the table")
 
 
@@ -404,6 +405,9 @@ def select_rows(rows: list[SourceRow], plans: list[Plan], plan: Plan, *, strict:
     for row in rows:
         if row.spo_scope and row.spo_scope != plan.column:
             continue
+        if plan.shares:
+            selected.append(replace(row, exam_number="", source_numbers=row.exam_number))
+            continue
         numbers, other = cell_tokens(row.exam_number)
         if plan.prefix is None:
             matching, unknown = numbers, []
@@ -439,6 +443,8 @@ def parse_study_plan(path: Path, spo_version: str | None = None, program: str | 
         raise ValueError(f"cannot read PDF: {exc}") from exc
     plans = metadata["plans"]
     plan = choose_plan(plans, spo_version, program)
+    if plan.shares:
+        raise ValueError(f"{plan.program} SPO {plan.spo}: confirm the exam numbers before importing")
     mandatory = metadata["kind"] == "compulsory"
     return _parse_rows(metadata, select_rows(rows, plans, plan, strict=True), plan, mandatory, strict=True)
 
@@ -487,7 +493,9 @@ def _parse_rows(metadata, rows, plan: Plan, mandatory, *, strict):
         if row in practice_set:
             continue
         status, reason, exam = classify(row, source_spo, counts[row.exam_number] > 1, mandatory, program)
-        if shared_numbers and row.source_numbers and not row.exam_number and status == "review":
+        if plan.shares and status == "review":
+            reason = f"exam numbers for SPO {source_spo} are unconfirmed; see the SPO {plan.shares} source rows"
+        elif shared_numbers and row.source_numbers and not row.exam_number and status == "review":
             reason = (
                 "no official exam number for the selected SPO" if strict
                 else "no unambiguous exam number matching the source legend and selected SPO"
@@ -531,6 +539,7 @@ def _parse_rows(metadata, rows, plan: Plan, mandatory, *, strict):
             payload["review"].append({**asdict(row), "reason": "BZV could not be linked to an importable final exam"})
     if not strict:
         payload["program_name"] = PROGRAM_NAMES[program]
+        payload["requires_spo_confirmation"] = plan.shares is not None
         payload["warnings"] = [
             text for target, text in metadata.get("warnings", []) if target in (None, (program, source_spo))
         ]

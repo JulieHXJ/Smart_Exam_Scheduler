@@ -70,7 +70,7 @@ def test_legend_without_programme_code_inherits_the_previous_one():
     ]
 
 
-def test_heading_spo_missing_from_the_legend_shares_the_newest_numbers():
+def test_heading_spo_missing_from_the_legend_marks_candidate_source():
     kind, plans, warnings = read_plans(
         "Systems Engineering (Bachelor) SPO20224", "Prüfungsnummern SE SPO2022, SE SPO2021, SE SPO2019",
     )
@@ -79,7 +79,8 @@ def test_heading_spo_missing_from_the_legend_shares_the_newest_numbers():
         ("2022", None), ("2021", None), ("2019", None), ("2024", "2022"),
     ]
     assert warnings == [(("SE", "2024"),
-        "SE SPO 2024 is in the heading but not in the exam-number line; it uses the SPO 2022 exam numbers.")]
+        "SE SPO 2024 is in the heading but not in the exam-number line; "
+        "SPO 2022 is used to find candidate rows. Confirm the exam numbers before importing.")]
 
 
 def test_elective_pdf_needs_an_exam_number_line():
@@ -93,7 +94,18 @@ def test_prefixes_are_learned_from_the_table_and_matched_out_of_order():
     plans = infer_prefixes(rows, plans)
     assert [plan.prefix for plan in plans] == ["16", "15", "14", "16"]
     assert select_rows(rows, plans, plans[0], strict=False)[-1].exam_number == "1606900"
-    assert select_rows(rows, plans, plans[3], strict=False)[-1].exam_number == "1606900"
+    fallback = select_rows(rows, plans, plans[3], strict=False)[-1]
+    assert fallback.exam_number == ""
+    assert "1606900" in fallback.source_numbers
+
+
+def test_inferred_prefixes_keep_programmes_with_the_same_spo_separate():
+    plans = [Plan("BIS", "2025"), Plan("MIN", "2025")]
+    rows = [row("8105290, 3975290"), row("8105390, 3975390")]
+    plans = infer_prefixes(rows, plans)
+    assert [plan.prefix for plan in plans] == ["8", "3"]
+    assert [item.exam_number for item in select_rows(rows, plans, plans[0], strict=False)] == ["8105290", "8105390"]
+    assert [item.exam_number for item in select_rows(rows, plans, plans[1], strict=False)] == ["3975290", "3975390"]
 
 
 def test_spo_bands_limit_rows_to_their_spo():
@@ -101,7 +113,22 @@ def test_spo_bands_limit_rows_to_their_spo():
     rows = [row("1607100, -, -", scope="2022"), row("-, 1507100, 1407100", scope="2021")]
     assert [item.exam_number for item in select_rows(rows, plans, plans[0], strict=False)] == ["1607100"]
     assert [item.exam_number for item in select_rows(rows, plans, plans[1], strict=False)] == ["1507100"]
-    assert [item.exam_number for item in select_rows(rows, plans, plans[3], strict=False)] == ["1607100"]
+    fallback_rows = select_rows(rows, plans, plans[3], strict=False)
+    assert [item.source_numbers for item in fallback_rows] == ["1607100, -, -"]
+    assert fallback_rows[0].exam_number == ""
+
+
+def test_cli_parser_rejects_an_unconfirmed_spo(monkeypatch):
+    plans = [Plan("SE", "2022", "16"), Plan("SE", "2024", "16", shares="2022")]
+    metadata = {"kind": "compulsory", "plans": plans,
+                "source_file": "plan.pdf", "source_term": "Wintersemester 2026/2027"}
+    monkeypatch.setattr(study_plan_pdf, "_read_pdf", lambda *_: (metadata, [row("1607100", scope="2022")]))
+
+    with pytest.raises(ValueError, match="SE SPO 2024: confirm the exam numbers"):
+        parse_study_plan(Path("plan.pdf"), "2024", "SE")
+
+    confirmed = parse_study_plan(Path("plan.pdf"), "2022", "SE")
+    assert [exam["exam_number"] for exam in confirmed["exams"]] == ["1607100"]
 
 
 @pytest.mark.parametrize("cell", ["- -", "-, -", "——-", "???", "9871XXX", "..."])
@@ -147,7 +174,7 @@ EXPECTED = {
     "Studienplan_Pflichtmodule_KIR_SPO2026.pdf": {"KIR 2026": (18, 34)},
     "Studienplan_Pflichtmodule_MIN_SPO2017.pdf": {"MIN 2017": (3, 9)},
     "Studienplan_Pflichtmodule_MIN_SPO2025.pdf": {"MIN 2025": (3, 9)},
-    "Studienplan_Pflichtmodule_SE.pdf": {"SE 2022": (10, 48), "SE 2021": (10, 48), "SE 2019": (10, 47), "SE 2024": (10, 48)},
+    "Studienplan_Pflichtmodule_SE.pdf": {"SE 2022": (10, 48), "SE 2021": (10, 48), "SE 2019": (10, 47), "SE 2024": (0, 48)},
     "Studienplan_Pflichtmodule_TI_SPO2016.pdf": {"TI 2016": (20, 41)},
     "Studienplan_Pflichtmodule_TI_SPO2023.pdf": {"TI 2023": (12, 32)},
     "Studienplan_Pflichtmodule_WI_SPO2014.pdf": {"WI 2014": (20, 38)},

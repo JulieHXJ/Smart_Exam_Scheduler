@@ -67,6 +67,8 @@ def preview(
                             f"{prefix}, p. {item['page']} · {code} · {' '.join(item['title'].split())} · "
                             f"{detail}" + (f" · {description}" if description else "")
                         )
+                if document["requires_spo_confirmation"]:
+                    continue
                 for item in document["review"]:
                     code = item["exam_number"]
                     suggested_format, suggested_duration = review_component(item["description"])
