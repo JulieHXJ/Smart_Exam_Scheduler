@@ -13,6 +13,7 @@ import { api, ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
 import { ImportNotes } from "./ImportNotes";
+import { mappingImportIssue, selectImportRows } from "./import-selection";
 import { MappingReview } from "./MappingReview";
 import { StudyPlanReview } from "./StudyPlanReview";
 import { leftOutCount, type Cycle, type ExamDefinition, type HistoricalEntry, type ImportAudit, type ImportBatch, type ImportKind, type Mapping, type Room } from "./model";
@@ -82,17 +83,17 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const reference = useWorkspace((state) => state.reference);
   const imports = useWorkspace((state) => state.imports);
   const prerequisites = knownPrerequisiteCodes(imports);
-  const issues = batch?.kind === "registrations"
-    ? registrationIssues(reference, batch.rows.map((row) => row.code)).filter((code) => !prerequisites.has(code)) : [];
+  const selectedBatch = batch && selectImportRows(batch, deselected, (code) => sharedCode(code, reference));
+  const issues = selectedBatch?.kind === "registrations"
+    ? registrationIssues(reference, selectedBatch.rows.map((row) => row.code)).filter((code) => !prerequisites.has(code)) : [];
   const approved = Object.values(approvals);
   const approvedMappings = Object.values(mappingApprovals);
-  const selectedBatch = batch && { ...batch, rows: (batch.rows as unknown[]).filter((_, index) => !deselected.has(index)) } as ImportBatch;
   const rows = selectedBatch?.kind === "exams" ? [...selectedBatch.rows, ...approved]
     : selectedBatch?.kind === "mappings" ? [...selectedBatch.rows, ...approvedMappings] : selectedBatch?.rows ?? [];
   const reviewCount = batch?.kind === "exams" || batch?.kind === "mappings" ? batch.reviewRows?.length ?? 0 : 0;
   const reviewable = kind === "exams" || kind === "mappings";
   const steps: Step[] = ["file", "check", ...(reviewable ? ["review" as const] : []), "import"];
-  const skipped = leftOutCount(audit, approved.length);
+  const skipped = leftOutCount(audit, approved.length) + deselected.size;
 
   function showBatch(next: ImportBatch) {
     setBatch(next);
@@ -216,6 +217,11 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     if (!file || !batch || !selectedBatch) return;
     const selected = selectedBatch.kind === "exams" ? { kind: "exams" as const, rows: [...selectedBatch.rows, ...approved] }
       : selectedBatch.kind === "mappings" ? { kind: "mappings" as const, rows: [...selectedBatch.rows, ...approvedMappings] } : selectedBatch;
+    // Selection may have changed after review, or mappings may have changed in another view.
+    if (selected.kind === "mappings") {
+      const issue = mappingImportIssue(useWorkspace.getState().reference.mappings, selected.rows);
+      if (issue) { setError(issue); return; }
+    }
     const manuallyApproved = [
       ...approved.map((exam) =>
         `${exam.program} SPO ${exam.spo}, p. ${exam.page} · ${exam.code} · ${exam.title} · ${exam.format}, ${exam.duration} min`),
@@ -390,7 +396,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
             {batch.reviewRows?.map((row) => <StudyPlanReview key={row.id} row={row} approved={approvals[row.id]}
               onApprove={(exam) => {
                 const key = referenceKey("exams", exam);
-                if ([...batch.rows, ...approved].some((entry) => referenceKey("exams", entry) === key)) {
+                if ([...(selectedBatch?.kind === "exams" ? selectedBatch.rows : []), ...approved].some((entry) => referenceKey("exams", entry) === key)) {
                   return "An exam with this number, programme and SPO is already selected.";
                 }
                 setApprovals((current) => ({ ...current, [row.id]: exam }));
@@ -407,21 +413,15 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
               approved={mappingApprovals[row.id]}
               onApprove={(mapping) => {
                 const existing = new Map(reference.mappings.map((entry) => [entry.code, entry.sharedCode]));
-                const staged = [...batch.rows, ...approvedMappings];
+                const staged = [...(selectedBatch?.kind === "mappings" ? selectedBatch.rows : []), ...approvedMappings];
                 if (staged.some((entry) => entry.code === mapping.code)) {
                   return "This original exam number is already selected in this import.";
                 }
                 if (existing.has(mapping.code) && existing.get(mapping.code) !== mapping.sharedCode) {
                   return "This exam already maps to a different number. Check the existing entry in Exam Mappings.";
                 }
-                for (const entry of staged) existing.set(entry.code, entry.sharedCode);
-                const visited = new Set([mapping.code]);
-                let cursor: string | undefined = mapping.sharedCode;
-                while (cursor !== undefined) {
-                  if (visited.has(cursor)) return "This mapping would create a circular exam mapping.";
-                  visited.add(cursor);
-                  cursor = existing.get(cursor);
-                }
+                const issue = mappingImportIssue(reference.mappings, [...staged, mapping]);
+                if (issue) return issue;
                 setMappingApprovals((current) => ({ ...current, [row.id]: mapping }));
               }}
               onRemove={() => setMappingApprovals((current) =>
