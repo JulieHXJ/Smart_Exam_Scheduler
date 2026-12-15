@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { Notice } from "./fields";
 import { IMPORT_LABELS } from "./import-data";
+import { ImportNotes } from "./ImportNotes";
 import { leftOutCount, type ImportAudit, type ImportRecord, type ReferenceData, type UndoResult } from "./model";
 import { latestImport, useWorkspace } from "./store";
 
@@ -23,6 +24,7 @@ const SECTIONS: { id: Exclude<keyof ImportAudit, "notes">; label: string; tone: 
   { id: "manuallyApproved", label: "Approved in review", tone: "teal" },
   { id: "review", label: "Needed review", tone: "amber" },
   { id: "excluded", label: "Excluded", tone: "neutral" },
+  { id: "deselected", label: "Unticked by you", tone: "neutral" },
   { id: "prerequisites", label: "BZV", tone: "neutral" },
 ];
 
@@ -66,9 +68,7 @@ function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
         <RecordStatus record={record} />
       </SheetHeader>
       <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6">
-        {!!record.audit?.notes.length && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-          {record.audit.notes.map((note, index) => <li key={index}>{note}</li>)}
-        </ul>}
+        <ImportNotes notes={record.audit?.notes ?? []} />
         {sections.length > 0 ? <>
           <div role="tablist" aria-label={t("Import report")} className="flex flex-wrap gap-1.5">
             {sections.map((section) => {
@@ -88,7 +88,7 @@ function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
           </div>
           <ul role="tabpanel" className="divide-y rounded-md border">
             {entries.map((line, index) => {
-              const entry = parseEntry(line);
+              const entry = parseEntry(line.split(" · ").map((part) => t(part)).join(" · "));
               return <li key={index} className="grid gap-1 px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-sm font-medium">{entry.title}</span>

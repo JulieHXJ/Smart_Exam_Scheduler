@@ -12,6 +12,8 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
+import { ImportNotes } from "./ImportNotes";
+import { mappingImportIssue, selectImportRows } from "./import-selection";
 import { MappingReview } from "./MappingReview";
 import { StudyPlanReview } from "./StudyPlanReview";
 import { leftOutCount, type Cycle, type ExamDefinition, type HistoricalEntry, type ImportAudit, type ImportBatch, type ImportKind, type Mapping, type Room } from "./model";
@@ -70,6 +72,9 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const [audit, setAudit] = useState<ImportAudit>();
   const [approvals, setApprovals] = useState<Record<string, ExamDefinition>>({});
   const [mappingApprovals, setMappingApprovals] = useState<Record<string, Mapping>>({});
+  // Rows of the file the user unticked in the check step; they are left out of the import.
+  const [deselected, setDeselected] = useState<ReadonlySet<number>>(new Set());
+  const [query, setQuery] = useState("");
   const automatic = kind === "mappings" || kind === "registrations";
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>("file");
@@ -78,19 +83,22 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const reference = useWorkspace((state) => state.reference);
   const imports = useWorkspace((state) => state.imports);
   const prerequisites = knownPrerequisiteCodes(imports);
-  const issues = batch?.kind === "registrations"
-    ? registrationIssues(reference, batch.rows.map((row) => row.code)).filter((code) => !prerequisites.has(code)) : [];
+  const selectedBatch = batch && selectImportRows(batch, deselected, (code) => sharedCode(code, reference));
+  const issues = selectedBatch?.kind === "registrations"
+    ? registrationIssues(reference, selectedBatch.rows.map((row) => row.code)).filter((code) => !prerequisites.has(code)) : [];
   const approved = Object.values(approvals);
   const approvedMappings = Object.values(mappingApprovals);
-  const rows = batch?.kind === "exams" ? [...batch.rows, ...approved]
-    : batch?.kind === "mappings" ? [...batch.rows, ...approvedMappings] : batch?.rows ?? [];
+  const rows = selectedBatch?.kind === "exams" ? [...selectedBatch.rows, ...approved]
+    : selectedBatch?.kind === "mappings" ? [...selectedBatch.rows, ...approvedMappings] : selectedBatch?.rows ?? [];
   const reviewCount = batch?.kind === "exams" || batch?.kind === "mappings" ? batch.reviewRows?.length ?? 0 : 0;
   const reviewable = kind === "exams" || kind === "mappings";
   const steps: Step[] = ["file", "check", ...(reviewable ? ["review" as const] : []), "import"];
-  const skipped = leftOutCount(audit, approved.length);
+  const skipped = leftOutCount(audit, approved.length) + deselected.size;
 
   function showBatch(next: ImportBatch) {
     setBatch(next);
+    setDeselected(new Set());
+    setQuery("");
     setStep("check");
   }
   const choices = (Object.keys(IMPORT_LABELS) as ImportKind[]).filter((item) =>
@@ -206,16 +214,27 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   }
 
   function applyImport() {
-    if (!file || !batch) return;
-    const selected = batch.kind === "exams" ? { kind: "exams" as const, rows: [...batch.rows, ...approved] }
-      : batch.kind === "mappings" ? { kind: "mappings" as const, rows: [...batch.rows, ...approvedMappings] } : batch;
+    if (!file || !batch || !selectedBatch) return;
+    const selected = selectedBatch.kind === "exams" ? { kind: "exams" as const, rows: [...selectedBatch.rows, ...approved] }
+      : selectedBatch.kind === "mappings" ? { kind: "mappings" as const, rows: [...selectedBatch.rows, ...approvedMappings] } : selectedBatch;
+    // Selection may have changed after review, or mappings may have changed in another view.
+    if (selected.kind === "mappings") {
+      const issue = mappingImportIssue(useWorkspace.getState().reference.mappings, selected.rows);
+      if (issue) { setError(issue); return; }
+    }
     const manuallyApproved = [
       ...approved.map((exam) =>
         `${exam.program} SPO ${exam.spo}, p. ${exam.page} · ${exam.code} · ${exam.title} · ${exam.format}, ${exam.duration} min`),
       ...Object.entries(mappingApprovals).map(([row, mapping]) =>
         `${row} · ${mapping.code} ${mapping.sourceTitle} → ${mapping.sharedCode} ${mapping.targetTitle}`),
     ];
-    const report = audit && manuallyApproved.length ? { ...audit, manuallyApproved } : audit;
+    const left = [...deselected].sort((a, b) => a - b).map((index) => {
+      const { title, meta } = describeRow(batch, batch.rows[index], t);
+      return meta ? `${title} (${meta.replaceAll(" · ", ", ")})` : title;
+    });
+    const report = manuallyApproved.length || left.length
+      ? { notes: [], ...audit, ...(manuallyApproved.length ? { manuallyApproved } : {}), ...(left.length ? { deselected: left } : {}) }
+      : audit;
     importData(selected, file.name, cycle?.id, report);
     onClose();
   }
@@ -233,12 +252,24 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const next = steps[position + 1];
   const back = steps[position - 1];
   const notes = audit?.notes ?? [];
+  const described = step === "check" && batch ? batch.rows.map((row, index) => ({ index, ...describeRow(batch, row, t,
+    batch.kind === "registrations" ? cycle?.registrations?.[batch.rows[index].code] : undefined) })) : [];
+  const needle = query.trim().toLowerCase();
+  const visible = needle ? described.filter(({ title, meta }) => `${title} ${meta}`.toLowerCase().includes(needle)) : described;
+  const allVisibleSelected = visible.every(({ index }) => !deselected.has(index));
+  function toggleRows(items: { index: number }[], include: boolean) {
+    setDeselected((current) => {
+      const next = new Set(current);
+      for (const { index } of items) if (include) next.delete(index); else next.add(index);
+      return next;
+    });
+  }
 
   return <Dialog open onOpenChange={onClose}>
     <DialogContent className="flex max-h-[90dvh] flex-col gap-0 p-0 sm:max-w-2xl">
       <DialogHeader className="gap-4 border-b p-6 pb-0">
         <div className="grid gap-1">
-          <DialogTitle>{cycle ? t("Import Registrations") : t("Import Reference Data")}</DialogTitle>
+          <DialogTitle>{cycle ? t("Import registrations") : t("Import reference data")}</DialogTitle>
           <DialogDescription>{file && step !== "file" ? file.name : automatic
             ? t("Choose a file and check the preview before applying it.")
             : kind === "exams" && !isDemo
@@ -317,25 +348,39 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         </>}
 
         {step === "check" && batch && <>
-          {notes.length > 0 && <ul className="grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-            {notes.map((note, index) => <li key={index}>{note}</li>)}
-          </ul>}
+          <ImportNotes notes={notes} />
           {batch.kind === "registrations" && batch.historical && <Notice>
             {t("Historical test data")} · {batch.sourceTerm ?? t("Source semester unknown")}
           </Notice>}
           {issues.length > 0 && <Notice>{t("Unmatched codes:")} {issues.slice(0, 10).join(", ")}{issues.length > 10 ? "…" : ""}. {t("They are stored but excluded from proposal generation until matched.")}</Notice>}
           <section className="grid gap-2">
-            <h3 className="text-sm font-medium">{t("{count} rows ready to import", { count: batch.rows.length })}</h3>
-            {batch.rows.length ? <ul className="divide-y rounded-md border">
-              {batch.rows.map((row, index) => {
-                const { title, meta } = describeRow(batch, row, t,
-                  batch.kind === "registrations" ? cycle?.registrations?.[batch.rows[index].code] : undefined);
-                return <li key={index} className="grid gap-0.5 px-3 py-2">
-                  <span className="text-sm font-medium">{title}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <h3 className="text-sm font-medium tabular-nums">{deselected.size
+                ? t("{selected} of {total} rows selected", { selected: batch.rows.length - deselected.size, total: batch.rows.length })
+                : t("{count} rows ready to import", { count: batch.rows.length })}</h3>
+              {batch.rows.length > 1 && <Button size="sm" variant="ghost" onClick={() => toggleRows(visible, !allVisibleSelected)}>
+                {allVisibleSelected ? query ? t("Deselect shown") : t("Deselect all") : query ? t("Select shown") : t("Select all")}
+              </Button>}
+            </div>
+            {batch.rows.length > 1 && <p className="text-xs text-muted-foreground">{t("Untick the rows you don’t need. They are left out of the import.")}</p>}
+            {batch.rows.length > 10 && <Input type="search" value={query} placeholder={t("Filter rows")} aria-label={t("Filter rows")}
+              onChange={(e) => setQuery(e.target.value)} />}
+            {batch.rows.length ? visible.length ? <ul className="divide-y rounded-md border">
+              {visible.map(({ index, title, meta }) => {
+                const included = !deselected.has(index);
+                return <li key={index}>
+                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-muted/50">
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-foreground" checked={included}
+                      onChange={(e) => toggleRows([{ index }], e.target.checked)} />
+                    <span className={cn("grid min-w-0 gap-0.5", !included && "text-muted-foreground")}>
+                      <span className={cn("text-sm font-medium", !included && "line-through decoration-muted-foreground/60")}>{title}</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+                    </span>
+                  </label>
                 </li>;
               })}
-            </ul> : <Notice>{t("No rows can be imported directly. Continue to review the remaining rows.")}</Notice>}
+            </ul> : <Notice>{t("No rows match this filter.")}</Notice>
+              : <Notice>{t("No rows can be imported directly. Continue to review the remaining rows.")}</Notice>}
           </section>
           {reviewCount > 0 && <p className="text-sm text-muted-foreground">
             {t("{count} more rows need your review before they can be imported.", { count: reviewCount })}
@@ -351,7 +396,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
             {batch.reviewRows?.map((row) => <StudyPlanReview key={row.id} row={row} approved={approvals[row.id]}
               onApprove={(exam) => {
                 const key = referenceKey("exams", exam);
-                if ([...batch.rows, ...approved].some((entry) => referenceKey("exams", entry) === key)) {
+                if ([...(selectedBatch?.kind === "exams" ? selectedBatch.rows : []), ...approved].some((entry) => referenceKey("exams", entry) === key)) {
                   return "An exam with this number, programme and SPO is already selected.";
                 }
                 setApprovals((current) => ({ ...current, [row.id]: exam }));
@@ -361,28 +406,22 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         </>}
 
         {step === "review" && batch?.kind === "mappings" && !!reviewCount && <>
-          <p className="text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing Exam List entries become active once both entries are imported.")}</p>
+          <p className="text-sm text-muted-foreground">{t("Select the official exam numbers. Mappings with missing exam list entries become active once both entries are imported.")}</p>
           <p className="text-sm font-medium tabular-nums">{t("{selected} of {total} approved", { selected: approvedMappings.length, total: reviewCount })}</p>
           <div className="grid gap-3">
             {batch.reviewRows?.map((row) => <MappingReview key={row.id} row={row} exams={reference.exams}
               approved={mappingApprovals[row.id]}
               onApprove={(mapping) => {
                 const existing = new Map(reference.mappings.map((entry) => [entry.code, entry.sharedCode]));
-                const staged = [...batch.rows, ...approvedMappings];
+                const staged = [...(selectedBatch?.kind === "mappings" ? selectedBatch.rows : []), ...approvedMappings];
                 if (staged.some((entry) => entry.code === mapping.code)) {
                   return "This original exam number is already selected in this import.";
                 }
                 if (existing.has(mapping.code) && existing.get(mapping.code) !== mapping.sharedCode) {
                   return "This exam already maps to a different number. Check the existing entry in Exam Mappings.";
                 }
-                for (const entry of staged) existing.set(entry.code, entry.sharedCode);
-                const visited = new Set([mapping.code]);
-                let cursor: string | undefined = mapping.sharedCode;
-                while (cursor !== undefined) {
-                  if (visited.has(cursor)) return "This mapping would create a circular exam mapping.";
-                  visited.add(cursor);
-                  cursor = existing.get(cursor);
-                }
+                const issue = mappingImportIssue(reference.mappings, [...staged, mapping]);
+                if (issue) return issue;
                 setMappingApprovals((current) => ({ ...current, [row.id]: mapping }));
               }}
               onRemove={() => setMappingApprovals((current) =>
@@ -397,7 +436,9 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-md border px-4 py-3 text-sm">
             <dt className="text-muted-foreground">{t("File")}</dt><dd className="min-w-0 truncate">{file?.name}</dd>
-            <dt className="text-muted-foreground">{t("Ready from the file")}</dt><dd className="tabular-nums">{batch.rows.length}</dd>
+            <dt className="text-muted-foreground">{t("Ready from the file")}</dt><dd className="tabular-nums">{batch.rows.length - deselected.size}</dd>
+            {deselected.size > 0 && <><dt className="text-muted-foreground">{t("Unticked by you")}</dt>
+              <dd className="tabular-nums">{deselected.size}</dd></>}
             {reviewCount > 0 && <><dt className="text-muted-foreground">{t("Approved in review")}</dt>
               <dd className="tabular-nums">{approved.length + approvedMappings.length}</dd></>}
             {batch.kind === "exams" && skipped > 0 && <><dt className="text-muted-foreground">{t("Left out")}</dt>
