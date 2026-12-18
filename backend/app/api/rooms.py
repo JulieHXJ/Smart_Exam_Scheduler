@@ -46,6 +46,7 @@ def update_room_unavailability(
                 )
 
             room_unavailability[index] = data
+            data_revision["value"] += 1
 
             return {
                 "message": "Room availability updated",
