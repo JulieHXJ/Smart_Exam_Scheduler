@@ -271,3 +271,25 @@ def test_no_room_overlap_consecutive_exams():
         issues,
         ConflictType.ROOM_OVERLAP,
     )
+
+
+def test_unknown_room_is_reported_once():
+    assignment = ScheduleAssignment(
+        exam_id="exam_db",
+        date=date(2027, 1, 21),
+        start_time=time(9, 0),
+        room_ids=["room_does_not_exist"],
+    )
+
+    issues = run_validation([assignment])
+
+    unknown_room_issues = [
+        issue
+        for issue in issues
+        if issue.type == ConflictType.UNKNOWN_ROOM
+    ]
+
+    assert len(unknown_room_issues) == 1
+    assert unknown_room_issues[0].room_ids == [
+        "room_does_not_exist"
+    ]

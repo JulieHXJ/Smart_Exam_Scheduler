@@ -253,13 +253,6 @@ def validate_schedule(
             )
         )
 
-        issues.extend(
-            check_room_exists(
-                assignment,
-                rooms_by_id,
-            )
-        )
-
         room_issues = check_room_exists(
             assignment,
             rooms_by_id,

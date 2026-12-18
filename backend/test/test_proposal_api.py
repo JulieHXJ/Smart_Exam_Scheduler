@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from fastapi.testclient import TestClient
@@ -30,6 +32,7 @@ from app.data.demo_plan import (
     room_unavailability,
     data_revision,
 )
+from app.schemas.room import RoomUnavailability
 
 
 
@@ -204,4 +207,50 @@ def test_tester_cannot_confirm_proposal():
 
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+        reset_demo_state()
+
+
+def test_replacing_room_block_makes_existing_proposal_stale():
+    reset_demo_state()
+
+    try:
+        room_unavailability.append(
+            RoomUnavailability(
+                id="unrelated_block",
+                room_id="room_m102",
+                start=datetime(2027, 2, 1, 8, 0),
+                end=datetime(2027, 2, 1, 9, 0),
+                reason="Initial maintenance",
+            )
+        )
+
+        response = client.post(
+            f"/api/planning-cycles/{CYCLE_ID}/proposals"
+        )
+        assert response.status_code == 200, response.text
+        proposal_id = response.json()["proposal"]["id"]
+        revision_before_replacement = data_revision["value"]
+
+        response = client.put(
+            "/api/rooms/room_m102/unavailability",
+            json={
+                "id": "unrelated_block",
+                "room_id": "room_m102",
+                "start": "2027-02-01T10:00:00",
+                "end": "2027-02-01T11:00:00",
+                "reason": "Updated maintenance",
+            },
+        )
+        assert response.status_code == 200
+        assert data_revision["value"] == (
+            revision_before_replacement + 1
+        )
+
+        response = client.post(
+            f"/api/proposals/{proposal_id}/confirm"
+        )
+        assert response.status_code == 409
+        assert "Planning data changed" in response.json()["detail"]
+
+    finally:
         reset_demo_state()
