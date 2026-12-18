@@ -8,7 +8,8 @@ from app.auth.core import get_current_user, require_admin
 
 
 @pytest.fixture(autouse=True)
-def authenticated_proposal_test():
+def authenticated_proposal_test(monkeypatch):
+    monkeypatch.setenv("ENABLE_DEMO_API", "true")
     admin = {
         "email": "staff@example.org",
         "role": "admin",

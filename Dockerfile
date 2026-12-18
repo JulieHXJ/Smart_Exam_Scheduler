@@ -11,6 +11,8 @@ WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
+COPY backend/migrations ./migrations
+COPY backend/alembic.ini ./alembic.ini
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 USER 10001
 EXPOSE 10000

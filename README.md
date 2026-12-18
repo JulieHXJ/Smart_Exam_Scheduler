@@ -27,3 +27,11 @@ Open [the app](http://localhost:5173), request a login code and read the message
 3. Open **Reference Data → Import history** to revisit a saved report or undo the latest eligible reference import. In Planning, **Undo registration import** restores the previous counts for that cycle.
 
 The [developer documentation](DEV_DOC.md) covers supported formats, audit checks and the storage model. The [public demo](https://juliehxj.github.io/Smart_Exam_Scheduler/) is deployed separately from `demo/github-pages` and runs with sample data. Use the local app for imports that need the school-file parsers.
+
+
+### Persistent planning backend
+
+PostgreSQL-backed planning APIs are available under `/api/planning` after Alembic
+migration `0003`. See [Supabase/Render setup and API contract](docs/persistent-planning-store.md).
+The current React workspace still uses localStorage until the planned API-consumer
+migration. Legacy in-memory demo APIs require `ENABLE_DEMO_API=true` (local only).

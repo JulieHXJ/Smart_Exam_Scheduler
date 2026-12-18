@@ -12,7 +12,7 @@ an additional prerequisite, not a replacement for the cleanup PR.
 | Order | PR | Scope / acceptance | Status |
 | --- | --- | --- | --- |
 | 1 | `feat/backend-validator-parity` | Snapshot models, pure core validator, authenticated validate endpoint, backend tests and these documents. Keep existing UI, generator, legacy API and storage behavior. | Implemented in this change; frontend still uses its existing validator. |
-| after 1, before frontend switch | `feat/persistent-planning-store` | Supabase PostgreSQL behind FastAPI; Alembic; repositories/services; persist cycles, reference data, registrations, room blocks, proposals, sittings, versions and revisions. Cross-session/restart and concurrent revision tests. | Pending; no database provisioned by PR1. |
+| after 1, before frontend switch | `feat/persistent-planning-store` | Supabase PostgreSQL behind FastAPI; Alembic; repositories/services; persist cycles, reference data, registrations, room blocks, proposals, sittings, versions and revisions. Cross-session/restart and concurrent revision tests. | Implemented in the persistence follow-up; frontend integration still pending. See [persistent store](persistent-planning-store.md). |
 | 2 | Validator migration/parity completion | Complete remaining business scenarios and shared-exam canonical resolution; compare old/new results using fixtures before switching callers. Organize rule modules as coverage grows. | Core placement checks covered by PR1; shared-exam resolution and remaining scenario parity pending. |
 | 3 | Backend proposal generator | Move candidate generation, room selection/batching, proposal generation, rebalance/daily programme target and unscheduled explanations. Use reference data as generator input. Confirm reloads, revalidates and checks revision. | Pending. |
 | 4 | Frontend API consumer | UI edits inputs and displays backend proposals/issues. Manual edits call validate; loading/error handling; server revisions and confirmation. Remove browser authority over persisted state. | Pending; requires persistence and preceding migration gates. |
@@ -151,3 +151,19 @@ pinned FastAPI/Pydantic requirements; backend suite **153 passed, 23 skipped**.
 All 62 new scheduling/API cases pass. The 23 existing structure checks require
 external real study-plan PDFs (`STUDY_PLAN_PDF_DIR`), absent from this checkout.
 The existing CI runs Python 3.14; its remote result is not claimed here.
+
+
+## Persistence prerequisite update (after PR #50)
+
+Implemented the additive PostgreSQL planning store, transactional revision/baseline
+checks, immutable confirmed snapshots and real-PostgreSQL CI coverage. See
+[persistent-planning-store.md](persistent-planning-store.md) for table/API design,
+JSONB snapshot rationale, Supabase/Render rollout and remaining migration gates.
+The new Supabase project has been created and its local SELECT 1 test passed;
+this code has not been applied to that live database by the assistant. The
+frontend still uses localStorage. Backend generation/canonical mapping and the
+frontend API-consumer stages remain pending.
+
+PR #50 included the backend code and tests. This checklist and ADR 0008 were
+subsequently committed on the persistence branch in `1a5ad4a`; this persistence
+change updates those existing documents.

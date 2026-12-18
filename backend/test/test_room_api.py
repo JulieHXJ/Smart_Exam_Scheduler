@@ -10,7 +10,8 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def authenticated_room_test():
+def authenticated_room_test(monkeypatch):
+    monkeypatch.setenv("ENABLE_DEMO_API", "true")
     # Simulate an authenticated admin user
     test_admin = {
         "email": "staff@example.org",

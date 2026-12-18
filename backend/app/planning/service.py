@@ -1,0 +1,243 @@
+"""Transactional planning operations. Lock order: reference → cycle → proposal."""
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy.exc import IntegrityError
+
+from app.scheduling.validator import validate_snapshot
+from .models import PlanningCycle, PlanningProposal
+from .repository import Repository
+from .schemas import DraftContent, StoredSnapshot
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+class StoreError(Exception):
+    def __init__(self, code, status=409, **params):
+        self.code, self.status, self.params = code, status, params
+        super().__init__(code)
+
+
+class PlanningService:
+    def __init__(self, session, actor):
+        self.session = session
+        self.repo = Repository(session)
+        self.actor = actor
+
+    def _reference(self, lock=False):
+        reference = self.repo.reference(lock)
+        if reference is None:
+            raise StoreError("MIGRATIONS_REQUIRED", 503)
+        return reference
+
+    def _cycle(self, cycle_id, lock=False, writable=False):
+        cycle = self.repo.cycle(cycle_id, lock)
+        if cycle is None:
+            raise StoreError("CYCLE_NOT_FOUND", 404)
+        if writable and cycle.archived:
+            raise StoreError("CYCLE_ARCHIVED")
+        return cycle
+
+    @staticmethod
+    def _revision(actual, expected, code):
+        if actual != expected:
+            raise StoreError(code, expected=expected, actual=actual)
+
+    def _locked_proposal(self, proposal_id, writable=True):
+        reference = self._reference(lock=True)
+        # Reference lock serializes all writers, including create/confirm/archive.
+        found = self.repo.proposal(proposal_id)
+        if found is None:
+            raise StoreError("PROPOSAL_NOT_FOUND", 404)
+        cycle = self._cycle(found.cycle_id, lock=True, writable=writable)
+        proposal = self.repo.proposal(proposal_id, lock=True)
+        return reference, cycle, proposal
+
+    def _fresh(self, reference, cycle, proposal):
+        self._revision(cycle.revision, proposal.cycle_revision, "STALE_CYCLE")
+        self._revision(reference.revision, proposal.reference_revision, "STALE_REFERENCE")
+        if cycle.current_proposal_id != proposal.baseline_id:
+            raise StoreError("BASELINE_CHANGED")
+
+    def _expected(self, reference, cycle, request):
+        self._revision(cycle.revision, request.expected_cycle_revision, "STALE_CYCLE")
+        self._revision(reference.revision, request.expected_reference_revision, "STALE_REFERENCE")
+
+    def _stored_snapshot(self, proposal):
+        return StoredSnapshot.model_validate({**proposal.snapshot,
+                    "sittings": [row.placement for row in self.repo.sittings(proposal.id)]})
+
+    def _snapshot(self, reference, cycle, draft):
+        # The client edits events/placements, not the database-owned room,
+        # constraint or registration conflict snapshots used for confirmation.
+        events = [event.model_copy(deep=True) for event in draft.events]
+        registered = cycle.inputs.get("registrations")
+        source = cycle.inputs.get("registrationSource")
+        if registered is not None:
+            for event in events:
+                if event.code in registered and event.count_source != "Manual":
+                    event.students = registered[event.code]
+                    event.count_source = "Historical" if source and source.get("historical") else "Registered"
+        graph = {}
+        for left, right in cycle.inputs.get("registrationConflicts", []):
+            if left != right:
+                graph.setdefault(left, set()).add(right)
+                graph.setdefault(right, set()).add(left)
+        return StoredSnapshot.model_validate({
+            "constraints": cycle.inputs["constraints"],
+            "rooms": reference.document["reference"]["rooms"],
+            "events": [event.model_dump(mode="json", by_alias=True) for event in events],
+            "sittings": [s.model_dump(mode="json", by_alias=True) for s in draft.sittings],
+            "registrationConflicts": {key: sorted(values) for key, values in graph.items()},
+            "registrationSource": source,
+        })
+
+    def _proposal_response(self, row):
+        return dict(id=row.id, cycleId=row.cycle_id, version=row.version, editRevision=row.edit_revision,
+                    revision=row.cycle_revision, referenceRevision=row.reference_revision,
+                    baselineId=row.baseline_id, status=row.status, createdAt=row.created_at.astimezone(timezone.utc),
+                    confirmedAt=row.confirmed_at.astimezone(timezone.utc) if row.confirmed_at else None,
+                    snapshot=self._stored_snapshot(row).model_dump(mode="json", by_alias=True))
+
+    def _cycle_response(self, row, with_proposals=True):
+        result = dict(id=row.id, term=row.term, year=row.year, revision=row.revision,
+                      nextProposalVersion=row.next_version, currentProposalId=row.current_proposal_id,
+                      archived=row.archived, inputs=row.inputs)
+        if with_proposals:
+            result["proposals"] = [self._proposal_response(p) for p in self.repo.proposals(row.id)]
+        return result
+
+    def get_reference(self):
+        with self.session.begin():
+            row = self._reference()
+            return dict(revision=row.revision, **row.document)
+
+    def put_reference(self, request):
+        with self.session.begin():
+            row = self._reference(lock=True)
+            self._revision(row.revision, request.expected_revision, "STALE_REFERENCE")
+            row.document = request.model_dump(mode="json", by_alias=True, exclude={"expected_revision"})
+            row.revision += 1
+            row.updated_at, row.updated_by = now(), self.actor
+            return dict(revision=row.revision, **row.document)
+
+    def list_cycles(self):
+        with self.session.begin():
+            return [self._cycle_response(c, with_proposals=False) for c in self.repo.cycles()]
+
+    def get_cycle(self, cycle_id):
+        with self.session.begin():
+            return self._cycle_response(self._cycle(cycle_id))
+
+    def create_cycle(self, request):
+        try:
+            with self.session.begin():
+                self._reference(lock=True)
+                cycle_id = f"{request.term.lower()}-{request.year}"
+                if self.repo.cycle(cycle_id):
+                    raise StoreError("CYCLE_ALREADY_EXISTS")
+                row = PlanningCycle(id=cycle_id, term=request.term, year=request.year,
+                                    inputs=request.inputs.model_dump(mode="json", by_alias=True),
+                                    updated_by=self.actor)
+                self.session.add(row)
+                self.session.flush()
+                return self._cycle_response(row)
+        except IntegrityError:
+            raise StoreError("CYCLE_ALREADY_EXISTS") from None
+
+    def put_cycle(self, cycle_id, request):
+        with self.session.begin():
+            self._reference(lock=True)
+            row = self._cycle(cycle_id, lock=True, writable=True)
+            self._revision(row.revision, request.expected_revision, "STALE_CYCLE")
+            row.inputs = request.inputs.model_dump(mode="json", by_alias=True)
+            row.revision += 1
+            row.updated_at, row.updated_by = now(), self.actor
+            return self._cycle_response(row)
+
+    def archive_cycle(self, cycle_id, request):
+        with self.session.begin():
+            self._reference(lock=True)
+            row = self._cycle(cycle_id, lock=True, writable=True)
+            self._revision(row.revision, request.expected_revision, "STALE_CYCLE")
+            row.archived = True
+            row.revision += 1
+            row.updated_at, row.updated_by = now(), self.actor
+            return self._cycle_response(row)
+
+    def create_proposal(self, cycle_id, request):
+        with self.session.begin():
+            reference = self._reference(lock=True)
+            cycle = self._cycle(cycle_id, lock=True, writable=True)
+            self._expected(reference, cycle, request)
+            snapshot = self._snapshot(reference, cycle, request.draft)
+            proposal = PlanningProposal(
+                id=str(uuid4()), cycle_id=cycle.id, version=cycle.next_version,
+                cycle_revision=cycle.revision, reference_revision=reference.revision,
+                baseline_id=cycle.current_proposal_id,
+                snapshot=snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"}),
+                created_by=self.actor)
+            cycle.next_version += 1
+            self.session.add(proposal)
+            self.session.flush()
+            self.repo.replace_sittings(proposal.id, snapshot.sittings)
+            self.session.flush()
+            return self._proposal_response(proposal)
+
+    def get_proposal(self, proposal_id):
+        with self.session.begin():
+            row = self.repo.proposal(proposal_id)
+            if row is None:
+                raise StoreError("PROPOSAL_NOT_FOUND", 404)
+            return self._proposal_response(row)
+
+    def put_proposal(self, proposal_id, request):
+        with self.session.begin():
+            reference, cycle, row = self._locked_proposal(proposal_id)
+            if row.status != "draft":
+                raise StoreError("PROPOSAL_IMMUTABLE")
+            self._expected(reference, cycle, request)
+            self._fresh(reference, cycle, row)
+            self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
+            snapshot = self._snapshot(reference, cycle, request.draft)
+            row.snapshot = snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"})
+            row.edit_revision += 1
+            self.repo.replace_sittings(row.id, snapshot.sittings)
+            self.session.flush()
+            return self._proposal_response(row)
+
+    def validate_proposal(self, proposal_id):
+        with self.session.begin():
+            reference, cycle, row = self._locked_proposal(proposal_id, writable=False)
+            snapshot = self._stored_snapshot(row)
+            if row.status == "draft":
+                self._fresh(reference, cycle, row)
+                snapshot = self._snapshot(reference, cycle, DraftContent(events=snapshot.events, sittings=snapshot.sittings))
+            validation = validate_snapshot(snapshot)
+            return dict(proposalId=row.id, editRevision=row.edit_revision, historical=row.status == "confirmed",
+                        **validation.model_dump(mode="json", by_alias=True))
+
+    def confirm_proposal(self, proposal_id, request):
+        with self.session.begin():
+            reference, cycle, row = self._locked_proposal(proposal_id)
+            if row.status != "draft":
+                raise StoreError("PROPOSAL_ALREADY_CONFIRMED")
+            self._expected(reference, cycle, request)
+            self._fresh(reference, cycle, row)
+            self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
+            stored = self._stored_snapshot(row)
+            snapshot = self._snapshot(reference, cycle, DraftContent(events=stored.events, sittings=stored.sittings))
+            validation = validate_snapshot(snapshot)
+            if not snapshot.sittings or not any(not e.excluded for e in snapshot.events):
+                raise StoreError("EMPTY_PROPOSAL")
+            if not validation.valid:
+                raise StoreError("VALIDATION_FAILED", issues=validation.model_dump(mode="json", by_alias=True)["issues"])
+            row.status, row.confirmed_at = "confirmed", now()
+            row.snapshot = snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"})
+            row.edit_revision += 1
+            self.session.flush()
+            cycle.current_proposal_id = row.id
+            cycle.updated_at, cycle.updated_by = now(), self.actor
+            return self._proposal_response(row)

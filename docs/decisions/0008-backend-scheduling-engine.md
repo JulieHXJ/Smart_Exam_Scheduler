@@ -83,3 +83,14 @@ and Department Admin requirements in
 frontend engine only after backend business scenarios, parity, API integration
 and frontend import removal pass. The permanent rule implementation will be
 backend-only; parity foundation does not complete that migration.
+
+
+## Persistence implementation follow-up
+
+After PR #50, the additional persistent planning store introduces relational
+cycle/proposal/version/sitting identities with typed JSONB reference/input/domain
+snapshots. This preserves current frontend metadata without forcing it into the
+older demo/reference ORM model. See [storage and rollout details](../persistent-planning-store.md).
+Legacy demo routes become explicit opt-in; production uses `/api/planning`.
+This implements backend persistence and transactional confirmation guards, while
+canonical event generation and frontend integration remain separate stages.
