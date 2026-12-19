@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy.exc import IntegrityError
 
 from app.scheduling.validator import validate_snapshot
+from app.scheduling.rules.shared_exams import SharedReference, registration_count, registration_conflicts, shared_code
 from .models import PlanningCycle, PlanningProposal
 from .repository import Repository
 from .schemas import DraftContent, StoredSnapshot
@@ -75,22 +76,22 @@ class PlanningService:
         events = [event.model_copy(deep=True) for event in draft.events]
         registered = cycle.inputs.get("registrations")
         source = cycle.inputs.get("registrationSource")
-        if registered is not None:
-            for event in events:
-                if event.code in registered and event.count_source != "Manual":
-                    event.students = registered[event.code]
-                    event.count_source = "Historical" if source and source.get("historical") else "Registered"
-        graph = {}
-        for left, right in cycle.inputs.get("registrationConflicts", []):
-            if left != right:
-                graph.setdefault(left, set()).add(right)
-                graph.setdefault(right, set()).add(left)
+        shared = SharedReference.model_validate(reference.document["reference"])
+        for event in events:
+            canonical = shared_code(event.code, shared)
+            if canonical != event.code:
+                raise StoreError("NON_CANONICAL_EVENT", eventCode=event.code, canonicalCode=canonical)
+            count = registration_count(event.code, registered, shared)
+            if count is not None and event.count_source != "Manual":
+                event.students = count
+                event.count_source = "Historical" if source and source.get("historical") else "Registered"
+        graph = registration_conflicts(cycle.inputs.get("registrationConflicts", []), shared)
         return StoredSnapshot.model_validate({
             "constraints": cycle.inputs["constraints"],
             "rooms": reference.document["reference"]["rooms"],
             "events": [event.model_dump(mode="json", by_alias=True) for event in events],
             "sittings": [s.model_dump(mode="json", by_alias=True) for s in draft.sittings],
-            "registrationConflicts": {key: sorted(values) for key, values in graph.items()},
+            "registrationConflicts": graph,
             "registrationSource": source,
         })
 
