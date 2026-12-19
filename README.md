@@ -35,3 +35,13 @@ PostgreSQL-backed planning APIs are available under `/api/planning` after Alembi
 migration `0003`. See [Supabase/Render setup and API contract](docs/persistent-planning-store.md).
 The current React workspace still uses localStorage until the planned API-consumer
 migration. Legacy in-memory demo APIs require `ENABLE_DEMO_API=true` (local only).
+
+
+### Validator parity
+
+Backend scheduling rules and shared-exam resolution live under
+`backend/app/scheduling/rules/`. See the [PR2 parity report](docs/validator-parity-report.md).
+`npm test` temporarily runs both TypeScript and Python validators against shared
+fixtures: activate the backend Python environment first, or set `PYTHON` to its
+executable. Backend pytest does not need Node. The existing UI engine is retained
+until the generator/API-consumer/cleanup stages are complete.

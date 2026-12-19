@@ -67,3 +67,22 @@ def test_malformed_request_returns_422(client):
 def test_validate_requires_authentication():
     with TestClient(app) as client:
         assert client.post("/api/scheduling/validate", json=payload()).status_code == 401
+
+
+def test_resolve_shared_exams_is_authenticated_and_stateless(client):
+    request = {
+        "reference": {"exams": [{"code": c} for c in ["A", "B", "C"]],
+                      "mappings": [{"code": "A", "sharedCode": "B"}, {"code": "B", "sharedCode": "C"}]},
+        "codes": ["A", "B", "C"], "registrations": {"A": 10, "B": 5}, "conflictPairs": [["A", "B"]],
+    }
+    before = deepcopy(request)
+    response = client.post("/api/scheduling/resolve-shared-exams", json=request)
+    assert response.status_code == 200
+    assert response.json() == {"canonicalCodes": {"A": "C", "B": "C", "C": "C"}, "groups": {"C": ["A", "B", "C"]},
+                               "registrationCounts": {"C": 15}, "registrationConflicts": {}, "unmatchedCodes": []}
+    assert request == before
+
+
+def test_resolve_shared_exams_requires_authentication():
+    with TestClient(app) as session:
+        assert session.post("/api/scheduling/resolve-shared-exams", json={"reference": {}}).status_code == 401

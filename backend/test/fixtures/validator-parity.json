@@ -1,0 +1,2630 @@
+{
+  "baseline": {
+    "constraints": {
+      "periods": [
+        {
+          "start": "2027-01-18",
+          "end": "2027-01-29"
+        }
+      ],
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "slots": [
+        {
+          "id": "first",
+          "start": "09:00",
+          "end": "10:00"
+        },
+        {
+          "id": "second",
+          "start": "10:30",
+          "end": "11:30"
+        },
+        {
+          "id": "third",
+          "start": "13:00",
+          "end": "14:00"
+        }
+      ],
+      "blocks": []
+    },
+    "rooms": [
+      {
+        "code": "M1.01",
+        "capacity": 30,
+        "digital": false
+      },
+      {
+        "code": "M1.02",
+        "capacity": 30,
+        "digital": false
+      },
+      {
+        "code": "M2.03",
+        "capacity": 30,
+        "digital": false
+      },
+      {
+        "code": "LAB",
+        "capacity": 20,
+        "digital": true
+      }
+    ],
+    "events": [
+      {
+        "code": "A",
+        "title": "A",
+        "programs": [
+          "IN"
+        ],
+        "cohorts": [],
+        "examiner": "Dr A",
+        "duration": 60,
+        "students": 25,
+        "countSource": "Registered",
+        "digital": false,
+        "sittings": 1,
+        "excluded": false
+      },
+      {
+        "code": "B",
+        "title": "B",
+        "programs": [
+          "IIS"
+        ],
+        "cohorts": [],
+        "examiner": "Dr B",
+        "duration": 60,
+        "students": 25,
+        "countSource": "Registered",
+        "digital": false,
+        "sittings": 1,
+        "excluded": false
+      }
+    ],
+    "sittings": [
+      {
+        "code": "A",
+        "number": 1,
+        "date": "2027-01-21",
+        "slotId": "first",
+        "room": "M1.01"
+      },
+      {
+        "code": "B",
+        "number": 1,
+        "date": "2027-01-21",
+        "slotId": "first",
+        "room": "M1.02"
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "independent-valid",
+      "set": {},
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h02-compulsory-overlap",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "H02",
+          "H15"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h02-elective-exemption",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": false,
+            "repeater": false
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h15-same-cohort-different-slot",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "sittings.1.slotId": "third"
+      },
+      "expected": {
+        "errors": [
+          "H15"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h15-repeater-exemption",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": true
+          }
+        ],
+        "sittings.1.slotId": "third"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h15-different-semester",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "3",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "sittings.1.slotId": "third"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h15-next-day",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "sittings.1.date": "2027-01-22"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h03-second-examiner",
+      "set": {
+        "events.1.secondExaminer": " DR A "
+      },
+      "expected": {
+        "errors": [
+          "H03"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h03-first-examiner",
+      "set": {
+        "events.1.examiner": "dr a"
+      },
+      "expected": {
+        "errors": [
+          "H03"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h03-separated-examiner",
+      "set": {
+        "events.1.examiner": "dr a",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-examiner-day",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "examiner",
+            "target": "DR A",
+            "date": "2027-01-21",
+            "slotId": ""
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-examiner-first",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "examiner",
+            "target": "DR A",
+            "date": "2027-01-21",
+            "slotId": "first"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-examiner-second",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "examiner",
+            "target": "DR A",
+            "date": "2027-01-21",
+            "slotId": "second"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-room-day",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "room",
+            "target": "M1.01",
+            "date": "2027-01-21",
+            "slotId": ""
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-room-first",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "room",
+            "target": "M1.01",
+            "date": "2027-01-21",
+            "slotId": "first"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-room-second",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "room",
+            "target": "M1.01",
+            "date": "2027-01-21",
+            "slotId": "second"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-date-day",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "date",
+            "target": "",
+            "date": "2027-01-21",
+            "slotId": ""
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-date-first",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "date",
+            "target": "",
+            "date": "2027-01-21",
+            "slotId": "first"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-date-second",
+      "set": {
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "date",
+            "target": "",
+            "date": "2027-01-21",
+            "slotId": "second"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "block-second-room",
+      "set": {
+        "sittings.0.secondRoom": "M2.03",
+        "events.0.roomBatching": true,
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "room",
+            "target": "M2.03",
+            "date": "2027-01-21",
+            "slotId": ""
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h07-split-room-overlap",
+      "set": {
+        "sittings.0.secondRoom": "M1.02"
+      },
+      "expected": {
+        "errors": [
+          "H07"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h07-adjacent-slot-no-overlap",
+      "set": {
+        "sittings.1.room": "M1.01",
+        "sittings.1.slotId": "second",
+        "constraints.slots.1.start": "10:00"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h07-duration-not-slot-end",
+      "set": {
+        "events.0.duration": 30,
+        "constraints.slots.1.start": "10:00",
+        "sittings.1.room": "M1.01",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h08-written-in-lab",
+      "set": {
+        "sittings.0.room": "LAB"
+      },
+      "expected": {
+        "errors": [
+          "H08",
+          "CAPACITY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h11-digital-in-normal",
+      "set": {
+        "events.0.digital": true
+      },
+      "expected": {
+        "errors": [
+          "H11"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h11-digital-valid",
+      "set": {
+        "events.0.digital": true,
+        "events.0.students": 20,
+        "sittings.0.room": "LAB"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "capacity-single-too-small",
+      "set": {
+        "events.0.students": 31
+      },
+      "expected": {
+        "errors": [
+          "CAPACITY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "capacity-adjacent-split",
+      "set": {
+        "events.0.students": 60,
+        "sittings.0.secondRoom": "M1.02",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "capacity-split-too-small",
+      "set": {
+        "events.0.students": 61,
+        "sittings.0.secondRoom": "M1.02",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [
+          "CAPACITY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "capacity-nonadjacent-split",
+      "set": {
+        "sittings.0.secondRoom": "M2.03"
+      },
+      "expected": {
+        "errors": [
+          "ROOM_ADJACENCY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "capacity-written-three-rooms",
+      "set": {
+        "sittings.0.secondRoom": "M1.02",
+        "sittings.0.thirdRoom": "M2.03",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [
+          "ROOM_COUNT"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "missing-duration",
+      "set": {
+        "events.0.duration": 0
+      },
+      "expected": {
+        "errors": [
+          "DURATION"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "duration-exceeds-slot",
+      "set": {
+        "events.0.duration": 61
+      },
+      "expected": {
+        "errors": [
+          "SLOT_DURATION"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "date-weekend",
+      "set": {
+        "sittings.0.date": "2027-01-23"
+      },
+      "expected": {
+        "errors": [
+          "EXAM_DATE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "date-outside-period",
+      "set": {
+        "sittings.0.date": "2027-02-01"
+      },
+      "expected": {
+        "errors": [
+          "EXAM_DATE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h16-gap-0",
+      "set": {
+        "events.1.programs": [
+          " in "
+        ],
+        "events.0.duration": 60,
+        "constraints.slots.1.start": "10:00",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [
+          "H16"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h16-gap-29",
+      "set": {
+        "events.1.programs": [
+          " in "
+        ],
+        "events.0.duration": 31,
+        "constraints.slots.1.start": "10:00",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [
+          "H16"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h16-gap-30",
+      "set": {
+        "events.1.programs": [
+          " in "
+        ],
+        "events.0.duration": 30,
+        "constraints.slots.1.start": "10:00",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h16-gap-31",
+      "set": {
+        "events.1.programs": [
+          " in "
+        ],
+        "events.0.duration": 29,
+        "constraints.slots.1.start": "10:00",
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h16-overlap",
+      "set": {
+        "events.1.programs": [
+          "IN"
+        ]
+      },
+      "expected": {
+        "errors": [
+          "H16"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h20-false",
+      "set": {
+        "registrationConflicts": {
+          "A": [
+            "B"
+          ],
+          "B": [
+            "A"
+          ]
+        },
+        "registrationSource": {
+          "historical": false
+        }
+      },
+      "expected": {
+        "errors": [
+          "H20"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h20-true",
+      "set": {
+        "registrationConflicts": {
+          "A": [
+            "B"
+          ],
+          "B": [
+            "A"
+          ]
+        },
+        "registrationSource": {
+          "historical": true
+        }
+      },
+      "expected": {
+        "errors": [
+          "H20"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h20-separated",
+      "set": {
+        "registrationConflicts": {
+          "A": [
+            "B"
+          ]
+        },
+        "sittings.1.slotId": "second"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "h20-counts-only",
+      "set": {},
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "fixed-date",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "time": {
+              "kind": "date",
+              "date": "2027-01-22"
+            }
+          }
+        }
+      },
+      "expected": {
+        "errors": [
+          "FIXED_DATE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "fixed-slot",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "time": {
+              "kind": "slot",
+              "date": "2027-01-21",
+              "slotId": "third",
+              "start": "13:00",
+              "end": "14:00"
+            }
+          }
+        }
+      },
+      "expected": {
+        "errors": [
+          "FIXED_SLOT"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "fixed-slot-template-changed",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "time": {
+              "kind": "slot",
+              "date": "2027-01-21",
+              "slotId": "first",
+              "start": "08:00",
+              "end": "09:00"
+            }
+          }
+        }
+      },
+      "expected": {
+        "errors": [
+          "FIXED_SLOT"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "fixed-room",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "room": "M1.02"
+          }
+        }
+      },
+      "expected": {
+        "errors": [
+          "FIXED_ROOM"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "fixed-room-split",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "room": "M1.01"
+          }
+        },
+        "sittings.0.secondRoom": "M2.03"
+      },
+      "expected": {
+        "errors": [
+          "FIXED_ROOM",
+          "ROOM_ADJACENCY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "manual-template",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "manual": true,
+            "manualSlot": {
+              "start": "08:00",
+              "end": "09:00"
+            }
+          }
+        }
+      },
+      "expected": {
+        "errors": [
+          "MANUAL_SLOT"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "manual-placement-still-blocked",
+      "set": {
+        "events.0.sittingRules": {
+          "1": {
+            "manual": true
+          }
+        },
+        "constraints.blocks": [
+          {
+            "id": "b",
+            "kind": "date",
+            "target": "",
+            "date": "2027-01-21",
+            "slotId": ""
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "UNAVAILABLE"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-False-gap-14",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:14"
+      },
+      "expected": {
+        "errors": [
+          "H06"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-False-gap-15",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:15"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-False-gap-30",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:30"
+      },
+      "expected": {
+        "errors": [
+          "H06"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-True-True-gap-14",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "LAB"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "LAB"
+          }
+        ],
+        "constraints.slots.1.start": "10:14"
+      },
+      "expected": {
+        "errors": [
+          "H10"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-True-True-gap-15",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "LAB"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "LAB"
+          }
+        ],
+        "constraints.slots.1.start": "10:15"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-True-True-gap-30",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "LAB"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "LAB"
+          }
+        ],
+        "constraints.slots.1.start": "10:30"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-True-gap-14",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:14"
+      },
+      "expected": {
+        "errors": [
+          "H06"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-True-gap-15",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:15"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batches-False-True-gap-30",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 35,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.slots.1.start": "10:30"
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "batch-next-day",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 2,
+            "excluded": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-22",
+            "slotId": "first",
+            "room": "M1.01"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "H06"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "digital-total-seats-low",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 41,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 2,
+            "excluded": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "LAB"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "LAB"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [
+          "CAPACITY"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "digital-allowed-rooms",
+      "set": {
+        "events.0.digital": true,
+        "events.0.allowedRooms": [
+          "M1.01"
+        ],
+        "sittings.0.room": "LAB",
+        "events.0.students": 20
+      },
+      "expected": {
+        "errors": [
+          "ALLOWED_ROOM"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "digital-labrooms-legacy-alias",
+      "set": {
+        "events.0.digital": true,
+        "events.0.labRooms": [
+          "LAB"
+        ],
+        "sittings.0.room": "LAB",
+        "events.0.students": 20
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "allowed-rooms-overrides-labrooms",
+      "set": {
+        "events.0.digital": true,
+        "events.0.allowedRooms": [],
+        "events.0.labRooms": [
+          "LAB"
+        ],
+        "sittings.0.room": "LAB",
+        "events.0.students": 20
+      },
+      "expected": {
+        "errors": [
+          "ALLOWED_ROOM"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "programming-127-two-labs",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 127,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 2,
+            "excluded": false,
+            "labRooms": [
+              "M2.02",
+              "M2.03"
+            ]
+          }
+        ],
+        "rooms": [
+          {
+            "code": "M2.02",
+            "capacity": 33,
+            "digital": true
+          },
+          {
+            "code": "M2.03",
+            "capacity": 31,
+            "digital": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M2.02",
+            "secondRoom": "M2.03"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "third",
+            "room": "M2.02",
+            "secondRoom": "M2.03"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "uneven-labs-three-sittings",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 127,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 3,
+            "excluded": false
+          }
+        ],
+        "rooms": [
+          {
+            "code": "M2.02",
+            "capacity": 33,
+            "digital": true
+          },
+          {
+            "code": "M2.03",
+            "capacity": 31,
+            "digital": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M2.02"
+          },
+          {
+            "code": "A",
+            "number": 2,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M2.02",
+            "secondRoom": "M2.03"
+          },
+          {
+            "code": "A",
+            "number": 3,
+            "date": "2027-01-21",
+            "slotId": "third",
+            "room": "M2.02",
+            "secondRoom": "M2.03"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "written-parallel-three-rooms",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 134,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false,
+            "roomBatching": true
+          }
+        ],
+        "rooms": [
+          {
+            "code": "M1.01",
+            "capacity": 45,
+            "digital": false
+          },
+          {
+            "code": "M1.02",
+            "capacity": 45,
+            "digital": false
+          },
+          {
+            "code": "B2.14",
+            "capacity": 80,
+            "digital": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01",
+            "secondRoom": "M1.02",
+            "thirdRoom": "B2.14"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "digital-three-labs",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 82,
+            "countSource": "Registered",
+            "digital": true,
+            "sittings": 1,
+            "excluded": false
+          }
+        ],
+        "rooms": [
+          {
+            "code": "M2.02",
+            "capacity": 20,
+            "digital": true
+          },
+          {
+            "code": "M2.03",
+            "capacity": 32,
+            "digital": true
+          },
+          {
+            "code": "J2.01",
+            "capacity": 30,
+            "digital": true
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M2.02",
+            "secondRoom": "M2.03",
+            "thirdRoom": "J2.01"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "unknown-room",
+      "set": {
+        "sittings.0.room": "unknown"
+      },
+      "expected": {
+        "errors": [
+          "REFERENCE"
+        ],
+        "warnings": []
+      },
+      "backend": {
+        "errors": [
+          "REFERENCE",
+          "UNSCHEDULED_SITTING"
+        ],
+        "warnings": []
+      },
+      "difference": "whole-proposal-completeness"
+    },
+    {
+      "id": "duplicate-rooms",
+      "set": {
+        "sittings.0.secondRoom": "M1.01"
+      },
+      "expected": {
+        "errors": [
+          "REFERENCE"
+        ],
+        "warnings": []
+      },
+      "backend": {
+        "errors": [
+          "REFERENCE",
+          "UNSCHEDULED_SITTING"
+        ],
+        "warnings": []
+      },
+      "difference": "whole-proposal-completeness"
+    },
+    {
+      "id": "unscheduled-active-event",
+      "set": {
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      },
+      "backend": {
+        "errors": [
+          "UNSCHEDULED_SITTING"
+        ],
+        "warnings": []
+      },
+      "difference": "whole-proposal-completeness"
+    },
+    {
+      "id": "excluded-sitting",
+      "set": {
+        "events.0.excluded": true
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      },
+      "backend": {
+        "errors": [
+          "EXCLUDED_EXAM"
+        ],
+        "warnings": []
+      },
+      "difference": "excluded-placement-hardening"
+    },
+    {
+      "id": "cohort-normalization",
+      "set": {
+        "events.0.cohorts": [
+          {
+            "program": "IN",
+            "semester": "1",
+            "compulsory": true,
+            "repeater": false
+          }
+        ],
+        "events.1.cohorts": [
+          {
+            "program": " in ",
+            "semester": " 1 ",
+            "compulsory": true,
+            "repeater": false
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      },
+      "backend": {
+        "errors": [
+          "H02",
+          "H15"
+        ],
+        "warnings": []
+      },
+      "difference": "cohort-normalization"
+    },
+    {
+      "id": "s05-three-exams",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr B",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          },
+          {
+            "code": "C",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr C",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "B",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.02"
+          },
+          {
+            "code": "C",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "third",
+            "room": "M1.01"
+          }
+        ]
+      },
+      "expected": {
+        "errors": [],
+        "warnings": [
+          "S05"
+        ]
+      }
+    },
+    {
+      "id": "s05-relaxed-target",
+      "set": {
+        "events": [
+          {
+            "code": "A",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr A",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr B",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          },
+          {
+            "code": "C",
+            "title": "A",
+            "programs": [
+              "IN"
+            ],
+            "cohorts": [],
+            "examiner": "Dr C",
+            "duration": 60,
+            "students": 25,
+            "countSource": "Registered",
+            "digital": false,
+            "sittings": 1,
+            "excluded": false
+          }
+        ],
+        "sittings": [
+          {
+            "code": "A",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "first",
+            "room": "M1.01"
+          },
+          {
+            "code": "B",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "second",
+            "room": "M1.02"
+          },
+          {
+            "code": "C",
+            "number": 1,
+            "date": "2027-01-21",
+            "slotId": "third",
+            "room": "M1.01"
+          }
+        ],
+        "constraints.dailyProgrammeTarget": 3
+      },
+      "expected": {
+        "errors": [],
+        "warnings": []
+      }
+    }
+  ],
+  "constraints": [
+    {
+      "id": "config-valid",
+      "set": {},
+      "valid": true
+    },
+    {
+      "id": "config-reversed-period",
+      "set": {
+        "periods": [
+          {
+            "start": "2027-01-22",
+            "end": "2027-01-21"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "id": "config-overlapping-periods",
+      "set": {
+        "periods": [
+          {
+            "start": "2027-01-21",
+            "end": "2027-01-22"
+          },
+          {
+            "start": "2027-01-22",
+            "end": "2027-01-23"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "id": "config-empty-period",
+      "set": {
+        "periods": []
+      },
+      "valid": false
+    },
+    {
+      "id": "config-empty-slots",
+      "set": {
+        "slots": []
+      },
+      "valid": false
+    },
+    {
+      "id": "config-overlapping-slots",
+      "set": {
+        "slots.1.start": "09:30"
+      },
+      "valid": false
+    },
+    {
+      "id": "config-reversed-slot",
+      "set": {
+        "slots.0.end": "08:00"
+      },
+      "valid": false
+    },
+    {
+      "id": "config-zero-target",
+      "set": {
+        "dailyProgrammeTarget": 0
+      },
+      "valid": false
+    },
+    {
+      "id": "config-no-enabled-day",
+      "set": {
+        "periods": [
+          {
+            "start": "2027-01-23",
+            "end": "2027-01-23"
+          }
+        ]
+      },
+      "valid": false
+    }
+  ],
+  "shared": [
+    {
+      "id": "shared-chain",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B"
+          },
+          {
+            "code": "B",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "C": 20
+      },
+      "conflictPairs": [
+        [
+          "A",
+          "B"
+        ]
+      ]
+    },
+    {
+      "id": "shared-sums-distinct-members",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B"
+          },
+          {
+            "code": "B",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C",
+        "X"
+      ],
+      "registrations": {
+        "A": 10,
+        "B": 5,
+        "C": 20
+      },
+      "conflictPairs": [
+        [
+          "A",
+          "X"
+        ]
+      ]
+    },
+    {
+      "id": "shared-scoped-active",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B",
+            "sourceProgram": "IN",
+            "sourceSpo": "2024",
+            "targetProgram": "WI",
+            "targetSpo": "2024"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 10,
+        "B": 5
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-scoped-inactive",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B",
+            "sourceSpo": "1999"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 10,
+        "B": 5
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-cycle-fallback",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B"
+          },
+          {
+            "code": "B",
+            "sharedCode": "A"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 10,
+        "B": 5
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-first-link-semantics",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B",
+            "sourceSpo": "1999"
+          },
+          {
+            "code": "A",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 10
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-unknown-target",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "X"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "X"
+      ],
+      "registrations": {
+        "A": 10,
+        "X": 25
+      },
+      "conflictPairs": [
+        [
+          "A",
+          "B"
+        ]
+      ]
+    },
+    {
+      "id": "shared-member-dedup",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024"
+          },
+          {
+            "code": "A",
+            "program": "WI",
+            "spo": "2024"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 10,
+        "C": 5
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-historical-pairs",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 25,
+        "B": 10
+      },
+      "conflictPairs": [
+        [
+          "A",
+          "B"
+        ],
+        [
+          "C",
+          "B"
+        ],
+        [
+          "A",
+          "C"
+        ]
+      ]
+    },
+    {
+      "id": "shared-no-registrations",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": []
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": null,
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-zero-count",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "program": "TI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": [
+          {
+            "code": "A",
+            "sharedCode": "C"
+          }
+        ]
+      },
+      "codes": [
+        "A",
+        "B",
+        "C"
+      ],
+      "registrations": {
+        "A": 0,
+        "C": 0
+      },
+      "conflictPairs": []
+    },
+    {
+      "id": "shared-other-excluded",
+      "reference": {
+        "exams": [
+          {
+            "code": "A",
+            "program": "IN",
+            "spo": "2024",
+            "format": "other"
+          },
+          {
+            "code": "B",
+            "program": "WI",
+            "spo": "2024",
+            "format": "written"
+          }
+        ],
+        "mappings": []
+      },
+      "codes": [
+        "A",
+        "B"
+      ],
+      "registrations": {},
+      "conflictPairs": []
+    }
+  ]
+}

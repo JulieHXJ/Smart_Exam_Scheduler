@@ -34,14 +34,15 @@ existing browser data into PostgreSQL or make the current UI use these APIs.
 The frontend API-consumer PR will add that integration and an explicit, reviewed
 migration/import of existing browser state. Keep those browser records intact.
 
-Generation, mapping-chain/canonical event construction, daily-load advisories,
+Generation and complete reference-to-event construction,
 Department Admin import classification, Add Exam UI and exports are not migrated
 here. The new proposal-create endpoint **saves an admin-supplied manual draft**;
 it does not generate a timetable or prove that every required reference exam is
-present. Its event identities must already be canonical. Until canonical
-registration mapping moves to the backend, raw registration conflict codes that
-are absent from draft events cause validation issues rather than being silently
-ignored. Persisted confirmation enforces the PR1 rules over that snapshot, not
+present. Its event identities must already be canonical. PR2 now resolves shared mapping chains and canonicalizes registration counts
+and conflict edges from persisted reference data. Unmatched canonical conflict
+codes remain validation issues. Non-canonical draft event codes return 409
+`NON_CANONICAL_EVENT`; use the stateless shared-resolution helper to inspect the
+canonical code before preparing a draft. Persisted confirmation enforces the PR1 rules over that snapshot, not
 an unimplemented full reference-to-events generation guarantee.
 
 Legacy `/api/planning-cycles`, `/api/proposals`, `/api/rooms` and the mock
@@ -258,3 +259,9 @@ GitHub's Python 3.14 CI and the live Supabase deployment are separate checks.
 
 Official references: [Supabase PostgreSQL connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres),
 [SQLAlchemy row locking](https://docs.sqlalchemy.org/en/20/core/selectable.html#sqlalchemy.sql.expression.Select.with_for_update).
+
+
+PR2 follow-up: [validator parity report](validator-parity-report.md). S05 warnings
+may accompany `valid: true` and do not prevent confirmation. Confirm still reloads
+and validates saved data in the transaction; no new snapshot/valid flag is accepted.
+The generator and UI remain separate pending migrations.
