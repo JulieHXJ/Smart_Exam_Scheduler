@@ -1,4 +1,4 @@
-"""Database connection and conversation management for the backend."""
+"""Database connection and session management for the backend."""
 
 import os
 from functools import lru_cache
@@ -21,7 +21,11 @@ def database_url() -> str:
 
 @lru_cache(maxsize=1)
 def database_engine() -> Engine:
-    return create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)
+    return create_engine(
+        database_url(), pool_pre_ping=True, hide_parameters=True,
+        pool_size=3, max_overflow=0, pool_timeout=15, pool_recycle=1800,
+        connect_args={"connect_timeout": 10},
+    )
 
 
 def get_db() -> Iterator[Session]:
