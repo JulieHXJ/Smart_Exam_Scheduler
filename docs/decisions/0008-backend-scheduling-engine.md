@@ -94,3 +94,16 @@ older demo/reference ORM model. See [storage and rollout details](../persistent-
 Legacy demo routes become explicit opt-in; production uses `/api/planning`.
 This implements backend persistence and transactional confirmation guards, while
 canonical event generation and frontend integration remain separate stages.
+
+
+## PR2 validator completion
+
+The orchestration now delegates to pure availability, capacity, cohort,
+registration, locks, references, shared-exam and advisory modules. Shared
+reference identities/counts/conflicts are resolved by the backend and used in
+persistent snapshots. S05 is an actionable warning and does not invalidate a
+proposal; empty/passed/generic information rows remain omitted. A transitional
+real-TypeScript/real-Python parity gate covers 97 scenarios with explicit
+whole-proposal/normalization differences. See the
+[parity report](../validator-parity-report.md). Frontend caller migration and
+engine deletion remain PR4/PR5; event preparation/generation is PR3.

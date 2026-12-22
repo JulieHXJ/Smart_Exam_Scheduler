@@ -13,7 +13,7 @@ an additional prerequisite, not a replacement for the cleanup PR.
 | --- | --- | --- | --- |
 | 1 | `feat/backend-validator-parity` | Snapshot models, pure core validator, authenticated validate endpoint, backend tests and these documents. Keep existing UI, generator, legacy API and storage behavior. | Implemented in this change; frontend still uses its existing validator. |
 | after 1, before frontend switch | `feat/persistent-planning-store` | Supabase PostgreSQL behind FastAPI; Alembic; repositories/services; persist cycles, reference data, registrations, room blocks, proposals, sittings, versions and revisions. Cross-session/restart and concurrent revision tests. | Implemented in the persistence follow-up; frontend integration still pending. See [persistent store](persistent-planning-store.md). |
-| 2 | Validator migration/parity completion | Complete remaining business scenarios and shared-exam canonical resolution; compare old/new results using fixtures before switching callers. Organize rule modules as coverage grows. | Core placement checks covered by PR1; shared-exam resolution and remaining scenario parity pending. |
+| 2 | Validator migration/parity completion | Complete remaining business scenarios and shared-exam canonical resolution; compare old/new results using fixtures before switching callers. Organize rule modules as coverage grows. | Implemented in PR2: modular rules, shared-exam resolution, S05 and 97 cross-language scenarios. See [parity report](validator-parity-report.md). |
 | 3 | Backend proposal generator | Move candidate generation, room selection/batching, proposal generation, rebalance/daily programme target and unscheduled explanations. Use reference data as generator input. Confirm reloads, revalidates and checks revision. | Pending. |
 | 4 | Frontend API consumer | UI edits inputs and displays backend proposals/issues. Manual edits call validate; loading/error handling; server revisions and confirmation. Remove browser authority over persisted state. | Pending; requires persistence and preceding migration gates. |
 | 5 | Remove old frontend engine | All frontend scheduling scenarios have backend business tests; parity passes; no business rule/generator imports from `scheduling.ts`; backend pytest is the scheduling correctness gate; API tests cover generate → validate → confirm → stale rejection. | Pending. |
@@ -55,16 +55,15 @@ Example issue (pair keys refer to `code:number`, not array positions):
 }
 ```
 
-All PR1 issues are errors. No passed checks or generic informational success
-messages are returned. This endpoint does not yet port `proposalAdvisories`
-(S05/daily load and registration-source information). `valid` describes the
+PR1 returned errors only. PR2 adds actionable S05 warnings; `valid` now means no error-severity issues. No passed checks or generic informational success
+messages are returned. PR2 ports the S05 daily-load warning; generic registration-source information remains omitted to avoid UI noise. `valid` describes the
 submitted snapshot under the rules covered here, not the current persisted
 state, completeness of input registrations, or the safety of a future confirm.
 
 ## Rule tracking
 
 All rows below are **backend covered, frontend still transitional**. The domain
-tests are in `backend/test/scheduling/test_validator.py`. They run automatically
+tests now live in independent `backend/test/scheduling/test_*.py` modules (see the PR2 report). They run automatically
 under the existing backend pytest CI job; no new CI configuration is needed.
 
 | Rule/check | Stable code | Business tests |
@@ -102,14 +101,13 @@ PR1 does not generate room batches or migrate any generator algorithm.
   as a conflict. Programme/cohort names are trimmed and normalized for comparison.
 - Validation still uses exam duration for overlap (not the whole slot), includes
   both assigned examiners, and applies all-day blocks when slotId is empty.
-- Shared-exam chains are upstream event construction, not snapshot validation.
-  PR1 expects already-resolved event identities; moving mapping resolution is
-  still pending. Missing imported exam numbers must not be synthesized merely
+- PR1 expects already-resolved event identities. PR2 supplies scoped shared-code
+  resolution and canonical registration counts/edges; full event construction is PR3. Missing imported exam numbers must not be synthesized merely
   to satisfy snapshot event identity: use a distinct stable internal identity
   in the future import/model migration.
 
-These are intentional contract hardening decisions. Full frontend/backend
-fixture parity remains a gate for the later UI switch, not a completed claim.
+These are intentional contract hardening decisions. PR2 adds the checked-in validator fixture parity gate. Full generator/event-preparation
+coverage remains a gate for the later UI switch.
 
 ## Department Admin feedback / later implementation
 
@@ -161,9 +159,22 @@ checks, immutable confirmed snapshots and real-PostgreSQL CI coverage. See
 JSONB snapshot rationale, Supabase/Render rollout and remaining migration gates.
 The new Supabase project has been created and its local SELECT 1 test passed;
 this code has not been applied to that live database by the assistant. The
-frontend still uses localStorage. Backend generation/canonical mapping and the
-frontend API-consumer stages remain pending.
+frontend still uses localStorage. At the persistence stage, canonical mapping was
+pending; the PR2 update below completes reference identity/count/edge resolution.
+Backend event generation and the frontend API-consumer stage remain pending.
 
 PR #50 included the backend code and tests. This checklist and ADR 0008 were
 subsequently committed on the persistence branch in `1a5ad4a`; this persistence
 change updates those existing documents.
+
+
+## PR2 completion (baseline 23af661, after PR #51)
+
+Backend rules are modular, shared-exam counts/conflicts are canonicalized in the
+persistent snapshot service, S05 is a non-blocking warning, and a real
+TypeScript/Python bridge verifies 97 shared scenarios with five explicit safeguard
+differences. The original 31 frontend tests still pass. See
+[validator-parity-report.md](validator-parity-report.md) for rule ownership,
+scenario inventory, expected differences, API examples and verification evidence.
+The next stage is PR3; frontend source-of-truth switching and deletion remain
+PR4/PR5 respectively. No Supabase migration is needed for this change.

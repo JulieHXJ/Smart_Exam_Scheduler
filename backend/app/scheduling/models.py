@@ -181,14 +181,14 @@ IssueCode = Literal[
     "UNKNOWN_REFERENCE", "INVALID_SITTING", "EXCLUDED_EXAM", "UNSCHEDULED_SITTING",
     "FIXED_DATE", "FIXED_SLOT", "FIXED_ROOM", "MANUAL_SLOT", "ROOM_COUNT",
     "ROOM_ADJACENCY", "EXAM_DATE", "DURATION", "SLOT_DURATION", "ALLOWED_ROOM",
-    "CAPACITY", "UNAVAILABLE",
+    "CAPACITY", "UNAVAILABLE", "S05",
 ]
 
 
 class ValidationIssue(WireModel):
     code: IssueCode
     reason: str
-    severity: Literal["error"] = "error"
+    severity: Literal["error", "warning", "information"] = "error"
     sitting_keys: list[str] = Field(default_factory=list)
     params: dict[str, str | int | bool | list[str]] = Field(default_factory=dict)
 

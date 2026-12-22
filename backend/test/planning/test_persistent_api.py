@@ -169,3 +169,57 @@ def test_legacy_demo_endpoints_are_opt_in(client, monkeypatch):
         response = client.get(path)
         assert response.status_code == 404
         assert response.json()["detail"]["code"] == "DEMO_API_DISABLED"
+
+
+@pytest.mark.parametrize("historical", [False, True])
+def test_canonical_shared_registrations_feed_saved_validation(client, data, historical):
+    reference = deepcopy(data["reference"])
+    original = reference["reference"]["exams"][0]
+    reference["reference"]["exams"] = [dict(original, code=c) for c in ["A", "B", "C"]]
+    reference["reference"]["mappings"] = [{"code": "A", "sharedCode": "B"}, {"code": "B", "sharedCode": "C"}]
+    assert client.put(ROOT + "/reference", json=reference).status_code == 200
+    cycle = deepcopy(data["cycle"])
+    cycle["inputs"].update(registrations={"A": 10, "B": 5}, registrationConflicts=[["A", "B"]], registrationSource={"historical": historical})
+    assert client.post(ROOT + "/cycles", json=cycle).status_code == 201
+    draft = deepcopy(data["proposal"])
+    draft["draft"]["events"][0]["code"] = "C"
+    draft["draft"]["sittings"][0]["code"] = "C"
+    response = client.post(ROOT + "/cycles/ws-2026/proposals", json=draft)
+    assert response.status_code == 201, response.text
+    saved = response.json()
+    assert saved["snapshot"]["events"][0]["students"] == 15
+    assert saved["snapshot"]["events"][0]["countSource"] == ("Historical" if historical else "Registered")
+    assert saved["snapshot"]["registrationConflicts"] == {}
+    assert client.post(f"{ROOT}/proposals/{saved['id']}/validate").json()["valid"] is True
+    assert client.post(f"{ROOT}/proposals/{saved['id']}/confirm", json=confirmation(saved)).status_code == 200
+
+
+def test_noncanonical_draft_is_rejected_without_allocating_version(client, data):
+    reference = deepcopy(data["reference"])
+    reference["reference"]["mappings"] = [{"code": "A", "sharedCode": "C"}]
+    assert client.put(ROOT + "/reference", json=reference).status_code == 200
+    assert client.post(ROOT + "/cycles", json=data["cycle"]).status_code == 201
+    response = client.post(ROOT + "/cycles/ws-2026/proposals", json=data["proposal"])
+    assert response.status_code == 409
+    assert response.json()["detail"] == {"code": "NON_CANONICAL_EVENT", "eventCode": "A", "canonicalCode": "C"}
+    cycle = client.get(ROOT + "/cycles/ws-2026").json()
+    assert cycle["nextProposalVersion"] == 1 and cycle["proposals"] == []
+
+
+def test_s05_warning_does_not_prevent_transactional_confirmation(client, data):
+    assert client.put(ROOT + "/reference", json=data["reference"]).status_code == 200
+    cycle = deepcopy(data["cycle"])
+    cycle["inputs"]["constraints"]["slots"].extend([
+        dict(id="second", start="10:30", end="11:30"), dict(id="third", start="13:00", end="14:00")])
+    assert client.post(ROOT + "/cycles", json=cycle).status_code == 201
+    draft = deepcopy(data["proposal"])
+    event, sitting = draft["draft"]["events"][0], draft["draft"]["sittings"][0]
+    draft["draft"]["events"] = [dict(event, code=c, programs=["IN"], students=25) for c in ["A", "B", "C"]]
+    draft["draft"]["sittings"] = [dict(sitting, code=c, slotId=s) for c, s in [("A", "first"), ("B", "second"), ("C", "third")]]
+    response = client.post(ROOT + "/cycles/ws-2026/proposals", json=draft)
+    assert response.status_code == 201, response.text
+    saved = response.json()
+    result = client.post(f"{ROOT}/proposals/{saved['id']}/validate").json()
+    assert result["valid"] is True
+    assert [i["code"] for i in result["issues"]] == ["S05"]
+    assert client.post(f"{ROOT}/proposals/{saved['id']}/confirm", json=confirmation(saved)).status_code == 200
