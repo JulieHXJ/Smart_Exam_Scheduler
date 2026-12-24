@@ -35,7 +35,11 @@ function PlanningWorkspace({ cycle, cycles }: { cycle: Cycle; cycles: Cycle[] })
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<"registration" | "constraints" | "add" | "delete" | null>(null);
-  const [detail, setDetail] = useState<{ code: string; number: number; rebalance?: boolean }>();
+  // Home links to one exam with ?exam=CODE&sitting=N, so its details open straight away.
+  const [detail, setDetail] = useState<{ code: string; number: number; rebalance?: boolean } | undefined>(() => {
+    const code = params.get("exam");
+    return code ? { code, number: Number(params.get("sitting")) || 1 } : undefined;
+  });
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<{ base: Proposal; next: Proposal }>();
   const [highlight, setHighlight] = useState<{ id: string; keys: Set<string> }>();
