@@ -14,7 +14,7 @@ an additional prerequisite, not a replacement for the cleanup PR.
 | 1 | `feat/backend-validator-parity` | Snapshot models, pure core validator, authenticated validate endpoint, backend tests and these documents. Keep existing UI, generator, legacy API and storage behavior. | Implemented in this change; frontend still uses its existing validator. |
 | after 1, before frontend switch | `feat/persistent-planning-store` | Supabase PostgreSQL behind FastAPI; Alembic; repositories/services; persist cycles, reference data, registrations, room blocks, proposals, sittings, versions and revisions. Cross-session/restart and concurrent revision tests. | Implemented in the persistence follow-up; frontend integration still pending. See [persistent store](persistent-planning-store.md). |
 | 2 | Validator migration/parity completion | Complete remaining business scenarios and shared-exam canonical resolution; compare old/new results using fixtures before switching callers. Organize rule modules as coverage grows. | Implemented in PR2: modular rules, shared-exam resolution, S05 and 97 cross-language scenarios. See [parity report](validator-parity-report.md). |
-| 3 | Backend proposal generator | Move candidate generation, room selection/batching, proposal generation, rebalance/daily programme target and unscheduled explanations. Use reference data as generator input. Confirm reloads, revalidates and checks revision. | Pending. |
+| 3 | Backend proposal generator | Move candidate generation, room selection/batching, proposal generation, rebalance/daily programme target and unscheduled explanations. Use reference data as generator input. Confirm reloads, revalidates and checks revision. | Implemented in PR3; see [generator contract](backend-proposal-generator.md). Frontend remains transitional. |
 | 4 | Frontend API consumer | UI edits inputs and displays backend proposals/issues. Manual edits call validate; loading/error handling; server revisions and confirmation. Remove browser authority over persisted state. | Pending; requires persistence and preceding migration gates. |
 | 5 | Remove old frontend engine | All frontend scheduling scenarios have backend business tests; parity passes; no business rule/generator imports from `scheduling.ts`; backend pytest is the scheduling correctness gate; API tests cover generate → validate → confirm → stale rejection. | Pending. |
 
@@ -178,3 +178,21 @@ differences. The original 31 frontend tests still pass. See
 scenario inventory, expected differences, API examples and verification evidence.
 The next stage is PR3; frontend source-of-truth switching and deletion remain
 PR4/PR5 respectively. No Supabase migration is needed for this change.
+
+
+## PR3 generation (baseline e5a157c, after PR #52)
+
+Backend event preparation, candidate selection, same-day room batching, repair,
+load rebalance, pending reasons and suggestions now use the shared rule modules.
+The persistence service reads only authoritative database inputs and creates a
+new draft/version; it preserves source proposals and protects revision/baseline
+checks. Generated input-review blockers survive manual edits and prevent confirm.
+Reference-only generation follows the agreed Add Exam boundary; blank numbers and
+non-written records are not synthesized into events. A missing locked source
+identity rejects generation atomically. See [the full PR3 contract](backend-proposal-generator.md).
+
+The existing JSONB snapshot stores generation provenance; no Alembic migration is
+needed. FastAPI remains the sole API/auth/rules boundary over Supabase PostgreSQL.
+The deployed frontend still uses its existing localStorage/TypeScript workflow
+until PR4. Do not delete the frontend generator yet. Product import/export/Add Exam
+and validation-dropdown follow-ups remain separately tracked above.

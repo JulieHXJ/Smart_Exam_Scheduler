@@ -107,3 +107,17 @@ real-TypeScript/real-Python parity gate covers 97 scenarios with explicit
 whole-proposal/normalization differences. See the
 [parity report](../validator-parity-report.md). Frontend caller migration and
 engine deletion remain PR4/PR5; event preparation/generation is PR3.
+
+
+## PR3 backend generation
+
+The deterministic generator now prepares events from authoritative Reference
+Data and cycle registrations, reuses the validator rule modules for candidate
+checks, and persists a new draft through the existing transaction/version service.
+Manual and locked assignments remain protected; removed locked source identities
+must be resolved explicitly. Registration-only decisions do not create exams
+outside Reference Data. Generation provenance and review blockers use the existing
+JSONB snapshot, with no new tables or direct browser database access. Confirmation
+reruns validation and rejects stale revisions, changed baselines and unresolved
+input errors. See [the generation contract](../backend-proposal-generator.md).
+Frontend cutover remains PR4; deletion of transitional implementations remains PR5.

@@ -264,4 +264,7 @@ Official references: [Supabase PostgreSQL connection modes](https://supabase.com
 PR2 follow-up: [validator parity report](validator-parity-report.md). S05 warnings
 may accompany `valid: true` and do not prevent confirmation. Confirm still reloads
 and validates saved data in the transaction; no new snapshot/valid flag is accepted.
-The generator and UI remain separate pending migrations.
+At the persistence increment, the generator and UI remained separate migrations.
+PR3 now adds database-backed generation and suggestions; see
+[the generator contract](backend-proposal-generator.md). Frontend integration
+remains PR4; browser localStorage is not yet synchronized.

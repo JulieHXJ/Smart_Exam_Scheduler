@@ -1,0 +1,2001 @@
+{
+  "baseline": {
+    "inputs": {
+      "constraints": {
+        "periods": [
+          {
+            "start": "2027-01-21",
+            "end": "2027-01-22"
+          }
+        ],
+        "weekdays": [
+          4,
+          5
+        ],
+        "slots": [
+          {
+            "id": "first",
+            "start": "09:00",
+            "end": "10:00"
+          },
+          {
+            "id": "batch",
+            "start": "10:15",
+            "end": "11:15"
+          },
+          {
+            "id": "next",
+            "start": "11:30",
+            "end": "12:30"
+          }
+        ],
+        "blocks": [],
+        "dailyProgrammeTarget": 2
+      },
+      "registrations": {
+        "A": 20
+      },
+      "registrationConflicts": []
+    },
+    "reference": {
+      "exams": [
+        {
+          "code": "A",
+          "title": "A",
+          "program": "IN",
+          "spo": "2024",
+          "semester": "1",
+          "requirement": "Elective",
+          "examiner": "",
+          "duration": 60,
+          "estimate": 20,
+          "format": "written"
+        }
+      ],
+      "rooms": [
+        {
+          "code": "M1.01",
+          "capacity": 40,
+          "digital": false
+        },
+        {
+          "code": "M1.02",
+          "capacity": 40,
+          "digital": false
+        },
+        {
+          "code": "M3.01",
+          "capacity": 90,
+          "digital": true
+        }
+      ],
+      "mappings": [],
+      "history": []
+    },
+    "referenceRevision": 1
+  },
+  "cases": [
+    {
+      "id": "single-written",
+      "set": {}
+    },
+    {
+      "id": "digital",
+      "set": {
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "digital"
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-written-rooms",
+      "set": {
+        "inputs.registrations.A": 70
+      }
+    },
+    {
+      "id": "written-batches",
+      "set": {
+        "inputs.registrations.A": 170
+      }
+    },
+    {
+      "id": "digital-batches",
+      "set": {
+        "inputs.registrations.A": 170,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "digital"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-digital-labs",
+      "set": {
+        "inputs.registrations.A": 85,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "digital"
+          }
+        ],
+        "reference.rooms": [
+          {
+            "code": "LAB0",
+            "capacity": 30,
+            "digital": true
+          },
+          {
+            "code": "LAB1",
+            "capacity": 30,
+            "digital": true
+          },
+          {
+            "code": "LAB2",
+            "capacity": 30,
+            "digital": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "uneven-aggregate-batches",
+      "set": {
+        "inputs.registrations.A": 81,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "digital"
+          }
+        ],
+        "reference.rooms": [
+          {
+            "code": "LAB1",
+            "capacity": 40,
+            "digital": true
+          },
+          {
+            "code": "LAB2",
+            "capacity": 20,
+            "digital": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "missing-duration",
+      "set": {
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 0,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-written-room",
+      "set": {
+        "reference.rooms": [
+          {
+            "code": "M3.01",
+            "capacity": 90,
+            "digital": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-digital-lab",
+      "set": {
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "digital"
+          }
+        ],
+        "reference.rooms": [
+          {
+            "code": "M1.01",
+            "capacity": 40,
+            "digital": false
+          },
+          {
+            "code": "M1.02",
+            "capacity": 40,
+            "digital": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "slot-too-short",
+      "set": {
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 120,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "insufficient-seats",
+      "set": {
+        "inputs.registrations.A": 1000
+      }
+    },
+    {
+      "id": "whole-day-block",
+      "set": {
+        "inputs.constraints.blocks": [
+          {
+            "id": "block",
+            "date": "2027-01-21",
+            "kind": "date",
+            "slotId": "",
+            "target": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "examiner-block",
+      "set": {
+        "inputs.constraints.blocks": [
+          {
+            "id": "block",
+            "date": "2027-01-21",
+            "kind": "examiner",
+            "slotId": "first",
+            "target": "dr test"
+          }
+        ],
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "Dr Test",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "zero-registrations",
+      "set": {
+        "inputs.registrations.A": 0
+      }
+    },
+    {
+      "id": "pending-count",
+      "set": {
+        "inputs.registrations": null,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "historical-count",
+      "set": {
+        "inputs.registrationSource": {
+          "historical": true,
+          "term": "WS2025"
+        }
+      }
+    },
+    {
+      "id": "reference-estimate",
+      "set": {
+        "inputs.registrations": null
+      }
+    },
+    {
+      "id": "manual-count",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 35,
+              "countSource": "Manual",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "previous-estimate",
+      "set": {
+        "inputs.registrations": null,
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 32,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "preserve-valid-flexible",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            }
+          ],
+          "sittings": [
+            {
+              "code": "A",
+              "number": 1,
+              "date": "2027-01-22",
+              "slotId": "next",
+              "room": "M1.01"
+            }
+          ],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "preserve-manual",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "manual": true
+                }
+              }
+            }
+          ],
+          "sittings": [
+            {
+              "code": "A",
+              "number": 1,
+              "date": "2027-01-22",
+              "slotId": "batch",
+              "room": "M1.01"
+            }
+          ],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "manual-unplaced",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "manual": true
+                }
+              }
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "manual-invalid-remains",
+      "set": {
+        "inputs.constraints.blocks": [
+          {
+            "id": "block",
+            "date": "2027-01-21",
+            "kind": "date",
+            "slotId": "",
+            "target": ""
+          }
+        ],
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "manual": true
+                }
+              }
+            }
+          ],
+          "sittings": [
+            {
+              "code": "A",
+              "number": 1,
+              "date": "2027-01-21",
+              "slotId": "first",
+              "room": "M1.01"
+            }
+          ],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "fixed-date",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "time": {
+                    "kind": "date",
+                    "date": "2027-01-22"
+                  }
+                }
+              }
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "fixed-slot",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "time": {
+                    "kind": "slot",
+                    "date": "2027-01-22",
+                    "slotId": "next",
+                    "start": "11:30",
+                    "end": "12:30"
+                  }
+                }
+              }
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "fixed-room",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "room": "M1.02"
+                }
+              }
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "invalid-lock-remains",
+      "set": {
+        "inputs.constraints.blocks": [
+          {
+            "id": "block",
+            "date": "2027-01-21",
+            "kind": "date",
+            "slotId": "",
+            "target": ""
+          }
+        ],
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "sittingRules": {
+                "1": {
+                  "time": {
+                    "kind": "date",
+                    "date": "2027-01-21"
+                  }
+                }
+              }
+            }
+          ],
+          "sittings": [
+            {
+              "code": "A",
+              "number": 1,
+              "date": "2027-01-21",
+              "slotId": "first",
+              "room": "M1.01"
+            }
+          ],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "edited-metadata-survives-reference-change",
+      "set": {
+        "referenceRevision": 2,
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "Edited",
+              "duration": 45,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "secondExaminer": "Second",
+              "durationEdited": true,
+              "examinerEdited": true,
+              "secondExaminerEdited": true
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "unedited-metadata-refreshes",
+      "set": {
+        "referenceRevision": 2,
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "Old",
+              "duration": 45,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "allowed-rooms",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false,
+              "allowedRooms": [
+                "M1.02"
+              ]
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "manual-exclusion",
+      "set": {
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": true,
+              "scopeEdited": true
+            }
+          ],
+          "sittings": [],
+          "referenceRevision": 1
+        }
+      }
+    },
+    {
+      "id": "registration-decision-exclusion",
+      "set": {
+        "inputs.registrationDecisions": {
+          "A": {
+            "included": false
+          }
+        }
+      }
+    },
+    {
+      "id": "shared-chain",
+      "set": {
+        "inputs.registrations.B": 10,
+        "inputs.registrations.C": 15,
+        "inputs.registrationConflicts": [
+          [
+            "A",
+            "B"
+          ]
+        ],
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "program": "WI",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "title": "C",
+            "program": "TI",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ],
+        "reference.mappings": [
+          {
+            "code": "A",
+            "sharedCode": "B"
+          },
+          {
+            "code": "B",
+            "sharedCode": "C"
+          }
+        ]
+      }
+    },
+    {
+      "id": "shared-missing-target",
+      "set": {
+        "inputs.registrations": {
+          "Z": 35
+        },
+        "reference.mappings": [
+          {
+            "code": "A",
+            "sharedCode": "Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "registration-clash",
+      "set": {
+        "inputs.registrations.B": 20,
+        "inputs.registrationConflicts": [
+          [
+            "A",
+            "B"
+          ]
+        ],
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "program": "WI",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "compulsory-cohort",
+      "set": {
+        "inputs.registrations.B": 20,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Mandatory",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Mandatory",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily-load-target",
+      "set": {
+        "inputs.registrations.B": 20,
+        "inputs.registrations.C": 20,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "title": "C",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rebalance-existing",
+      "set": {
+        "inputs.registrations.B": 20,
+        "inputs.registrations.C": 20,
+        "reference.exams": [
+          {
+            "code": "A",
+            "title": "A",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "B",
+            "title": "B",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          },
+          {
+            "code": "C",
+            "title": "C",
+            "program": "IN",
+            "spo": "2024",
+            "semester": "1",
+            "requirement": "Elective",
+            "examiner": "",
+            "duration": 60,
+            "estimate": 20,
+            "format": "written"
+          }
+        ],
+        "previous": {
+          "constraints": {
+            "periods": [
+              {
+                "start": "2027-01-21",
+                "end": "2027-01-22"
+              }
+            ],
+            "weekdays": [
+              4,
+              5
+            ],
+            "slots": [
+              {
+                "id": "first",
+                "start": "09:00",
+                "end": "10:00"
+              },
+              {
+                "id": "batch",
+                "start": "10:15",
+                "end": "11:15"
+              },
+              {
+                "id": "next",
+                "start": "11:30",
+                "end": "12:30"
+              }
+            ],
+            "blocks": [],
+            "dailyProgrammeTarget": 2
+          },
+          "rooms": [
+            {
+              "code": "M1.01",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M1.02",
+              "capacity": 40,
+              "digital": false
+            },
+            {
+              "code": "M3.01",
+              "capacity": 90,
+              "digital": true
+            }
+          ],
+          "events": [
+            {
+              "code": "A",
+              "title": "A",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            },
+            {
+              "code": "B",
+              "title": "B",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            },
+            {
+              "code": "C",
+              "title": "C",
+              "programs": [
+                "IN"
+              ],
+              "cohorts": [
+                {
+                  "program": "IN",
+                  "semester": "1",
+                  "compulsory": false,
+                  "repeater": false
+                }
+              ],
+              "examiner": "",
+              "duration": 60,
+              "students": 20,
+              "countSource": "Estimated",
+              "digital": false,
+              "sittings": 1,
+              "excluded": false
+            }
+          ],
+          "sittings": [
+            {
+              "code": "A",
+              "number": 1,
+              "date": "2027-01-21",
+              "slotId": "first",
+              "room": "M1.01"
+            },
+            {
+              "code": "B",
+              "number": 1,
+              "date": "2027-01-21",
+              "slotId": "next",
+              "room": "M1.01"
+            },
+            {
+              "code": "C",
+              "number": 1,
+              "date": "2027-01-21",
+              "slotId": "batch",
+              "room": "M1.01"
+            }
+          ],
+          "referenceRevision": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,10 @@
 """Durable wire contract. Envelopes reject server-owned revision/status fields."""
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, JsonValue, model_validator
+
+from app.scheduling.generator.models import GenerationInfo
 
 from app.scheduling.models import (
     Constraints, ExamEvent, Identifier, NonNegativeInt, PositiveInt,
@@ -32,11 +35,17 @@ class ReferenceExam(Document):
     duration: NonNegativeInt
     examiner: str = ""
     estimate: NonNegativeInt | None = None
+    second_examiner: str | None = None
+    tags: list[str] | None = None
 
 
 class Mapping(Document):
     code: Identifier
     shared_code: Identifier
+    source_program: str | None = None
+    source_spo: str | None = None
+    target_program: str | None = None
+    target_spo: str | None = None
 
 
 class StoredRoom(Room, Document):
@@ -69,11 +78,16 @@ class ReferenceWrite(ReferenceDocument):
     expected_revision: NonNegativeInt
 
 
+class RegistrationDecision(Document):
+    included: bool
+
+
 class CycleInputs(Document):
     constraints: Constraints
     registrations: dict[str, NonNegativeInt] | None = None
     registration_conflicts: list[tuple[str, str]] = Field(default_factory=list)
     registration_source: RegistrationSource | None = None
+    registration_decisions: dict[str, RegistrationDecision] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def no_server_fields(self):
@@ -100,10 +114,15 @@ class RevisionRequest(Request):
 
 
 class StoredEvent(ExamEvent, Document):
-    pass
+    examiner_edited: bool | None = None
+    duration_edited: bool | None = None
+    second_examiner_edited: bool | None = None
+    scope_edited: bool | None = None
+    tags: list[str] | None = None
 
 
 class StoredSnapshot(ProposalSnapshot):
+    generation: GenerationInfo | None = None
     rooms: list[StoredRoom]
     events: list[StoredEvent]
 
@@ -136,3 +155,25 @@ class ConfirmRequest(Request):
     expected_edit_revision: NonNegativeInt
     expected_cycle_revision: NonNegativeInt
     expected_reference_revision: NonNegativeInt
+
+
+class GenerateRequest(Request):
+    expected_cycle_revision: NonNegativeInt
+    expected_reference_revision: NonNegativeInt
+    previous_proposal_id: str | None = None
+    expected_previous_edit_revision: NonNegativeInt | None = None
+
+    @model_validator(mode="after")
+    def previous_guard(self):
+        if (self.previous_proposal_id is None) != (self.expected_previous_edit_revision is None):
+            raise ValueError("previous proposal ID and expected edit revision must be supplied together")
+        return self
+
+
+class SuggestRequest(ConfirmRequest):
+    code: str = Field(min_length=1)
+    number: int = Field(gt=0, strict=True)
+    preferred_date: date | None = None
+    preferred_slot: str | None = None
+    preferred_room: str | None = None
+    rebalance: bool = False

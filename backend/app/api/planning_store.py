@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.core import get_current_user, require_admin
 from app.db.session import database_engine
 from app.planning.schemas import (
-    ConfirmRequest, CycleCreate, CycleWrite, DraftCreate, DraftWrite, ReferenceWrite, RevisionRequest,
+    ConfirmRequest, CycleCreate, CycleWrite, DraftCreate, DraftWrite, ReferenceWrite, RevisionRequest, GenerateRequest, SuggestRequest,
 )
 from app.planning.service import PlanningService, StoreError
 
@@ -85,3 +85,13 @@ def validate_proposal(proposal_id: str, store=Depends(get_store)):
 @router.post("/proposals/{proposal_id}/confirm", dependencies=[Depends(require_admin)])
 def confirm_proposal(proposal_id: str, body: ConfirmRequest, store=Depends(get_store)):
     return store.confirm_proposal(proposal_id, body)
+
+
+@router.post("/cycles/{cycle_id}/proposals/generate", status_code=201, dependencies=[Depends(require_admin)])
+def generate_proposal(cycle_id: str, body: GenerateRequest, store=Depends(get_store)):
+    return store.generate_proposal(cycle_id, body)
+
+
+@router.post("/proposals/{proposal_id}/suggestions")
+def suggest_placements(proposal_id: str, body: SuggestRequest, store=Depends(get_store)):
+    return store.suggest_placements(proposal_id, body)

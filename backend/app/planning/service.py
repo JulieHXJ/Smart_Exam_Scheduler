@@ -4,11 +4,13 @@ from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError
 
-from app.scheduling.validator import validate_snapshot
+from app.scheduling.generator.models import Budget, GenerationInputError, GenerationLimit
+from app.scheduling.generator.proposal import generate_proposal, pending_exams, suggest_placements
 from app.scheduling.rules.shared_exams import SharedReference, registration_count, registration_conflicts, shared_code
+from app.scheduling.validator import validate_snapshot
 from .models import PlanningCycle, PlanningProposal
 from .repository import Repository
-from .schemas import DraftContent, StoredSnapshot
+from .schemas import CycleInputs, DraftContent, ReferenceData, StoredSnapshot
 
 
 def now():
@@ -70,7 +72,7 @@ class PlanningService:
         return StoredSnapshot.model_validate({**proposal.snapshot,
                     "sittings": [row.placement for row in self.repo.sittings(proposal.id)]})
 
-    def _snapshot(self, reference, cycle, draft):
+    def _snapshot(self, reference, cycle, draft, generation=None):
         # The client edits events/placements, not the database-owned room,
         # constraint or registration conflict snapshots used for confirmation.
         events = [event.model_copy(deep=True) for event in draft.events]
@@ -93,6 +95,7 @@ class PlanningService:
             "sittings": [s.model_dump(mode="json", by_alias=True) for s in draft.sittings],
             "registrationConflicts": graph,
             "registrationSource": source,
+            "generation": generation,
         })
 
     def _proposal_response(self, row):
@@ -174,18 +177,92 @@ class PlanningService:
             cycle = self._cycle(cycle_id, lock=True, writable=True)
             self._expected(reference, cycle, request)
             snapshot = self._snapshot(reference, cycle, request.draft)
-            proposal = PlanningProposal(
-                id=str(uuid4()), cycle_id=cycle.id, version=cycle.next_version,
-                cycle_revision=cycle.revision, reference_revision=reference.revision,
-                baseline_id=cycle.current_proposal_id,
-                snapshot=snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"}),
-                created_by=self.actor)
-            cycle.next_version += 1
-            self.session.add(proposal)
-            self.session.flush()
-            self.repo.replace_sittings(proposal.id, snapshot.sittings)
-            self.session.flush()
-            return self._proposal_response(proposal)
+            return self._proposal_response(self._save_proposal(reference, cycle, snapshot))
+
+    def _save_proposal(self, reference, cycle, snapshot):
+        proposal = PlanningProposal(
+            id=str(uuid4()), cycle_id=cycle.id, version=cycle.next_version,
+            cycle_revision=cycle.revision, reference_revision=reference.revision,
+            baseline_id=cycle.current_proposal_id,
+            snapshot=snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"}),
+            created_by=self.actor)
+        cycle.next_version += 1
+        self.session.add(proposal)
+        self.session.flush()
+        self.repo.replace_sittings(proposal.id, snapshot.sittings)
+        self.session.flush()
+        return proposal
+
+    @staticmethod
+    def _diagnostics(snapshot):
+        validation = validate_snapshot(snapshot)
+        pending = pending_exams(snapshot)
+        notices = snapshot.generation.notices if snapshot.generation else []
+        return dict(validation=validation.model_dump(mode="json", by_alias=True),
+                    pending=[p.model_dump(mode="json", by_alias=True) for p in pending],
+                    notices=[n.model_dump(mode="json", by_alias=True) for n in notices],
+                    readyForConfirmation=bool(snapshot.sittings) and validation.valid and not pending
+                    and not any(n.severity == "error" for n in notices))
+
+    def generate_proposal(self, cycle_id, request):
+        with self.session.begin():
+            reference = self._reference(lock=True)
+            cycle = self._cycle(cycle_id, lock=True, writable=True)
+            self._expected(reference, cycle, request)
+            previous = None
+            previous_row = None
+            if request.previous_proposal_id is not None:
+                previous_row = self.repo.proposal(request.previous_proposal_id, lock=True)
+                if previous_row is None:
+                    raise StoreError("PROPOSAL_NOT_FOUND", 404)
+                if previous_row.cycle_id != cycle.id:
+                    raise StoreError("SOURCE_CYCLE_MISMATCH")
+                self._revision(previous_row.edit_revision, request.expected_previous_edit_revision, "STALE_PROPOSAL")
+                previous = self._stored_snapshot(previous_row)
+            try:
+                generated = generate_proposal(
+                    CycleInputs.model_validate(cycle.inputs),
+                    ReferenceData.model_validate(reference.document["reference"]), reference.revision,
+                    previous, previous_row.reference_revision if previous_row else None)
+            except GenerationInputError as error:
+                raise StoreError("SOURCE_LOCKED_EVENT_MISSING_REFERENCE",
+                                 notices=[n.model_dump(mode="json", by_alias=True) for n in error.notices]) from None
+            except GenerationLimit:
+                raise StoreError("GENERATION_LIMIT_EXCEEDED", limit=Budget().limit) from None
+            snapshot = generated.snapshot
+            snapshot.generation.source_proposal_id = request.previous_proposal_id
+            row = self._save_proposal(reference, cycle, snapshot)
+            before = {(s.code, s.number): s for s in previous.sittings} if previous else {}
+            after = {(s.code, s.number): s for s in snapshot.sittings}
+            changes = []
+            for key in sorted(before.keys() | after.keys()):
+                old, new = before.get(key), after.get(key)
+                if old != new:
+                    changes.append(dict(code=key[0], number=key[1],
+                                        before=old.model_dump(mode="json", by_alias=True) if old else None,
+                                        after=new.model_dump(mode="json", by_alias=True) if new else None))
+            return dict(**self._proposal_response(row), **self._diagnostics(snapshot),
+                        evaluations=generated.evaluations, changes=changes)
+
+    def suggest_placements(self, proposal_id, request):
+        with self.session.begin():
+            reference, cycle, row = self._locked_proposal(proposal_id, writable=False)
+            if row.status != "draft":
+                raise StoreError("PROPOSAL_IMMUTABLE")
+            self._expected(reference, cycle, request)
+            self._fresh(reference, cycle, row)
+            self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
+            snapshot = self._stored_snapshot(row)
+            event = next((e for e in snapshot.events if e.code == request.code and not e.excluded), None)
+            if event is None or request.number > event.sittings:
+                raise StoreError("SITTING_NOT_FOUND", 404)
+            try:
+                placements = suggest_placements(snapshot, event, request.number, request.preferred_date,
+                                                request.preferred_slot, request.preferred_room, request.rebalance)
+            except GenerationLimit:
+                raise StoreError("GENERATION_LIMIT_EXCEEDED", limit=Budget().limit) from None
+            return dict(proposalId=row.id, editRevision=row.edit_revision,
+                        suggestions=[s.model_dump(mode="json", by_alias=True) for s in placements])
 
     def get_proposal(self, proposal_id):
         with self.session.begin():
@@ -202,7 +279,7 @@ class PlanningService:
             self._expected(reference, cycle, request)
             self._fresh(reference, cycle, row)
             self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
-            snapshot = self._snapshot(reference, cycle, request.draft)
+            snapshot = self._snapshot(reference, cycle, request.draft, self._stored_snapshot(row).generation)
             row.snapshot = snapshot.model_dump(mode="json", by_alias=True, exclude={"sittings"})
             row.edit_revision += 1
             self.repo.replace_sittings(row.id, snapshot.sittings)
@@ -215,10 +292,12 @@ class PlanningService:
             snapshot = self._stored_snapshot(row)
             if row.status == "draft":
                 self._fresh(reference, cycle, row)
-                snapshot = self._snapshot(reference, cycle, DraftContent(events=snapshot.events, sittings=snapshot.sittings))
-            validation = validate_snapshot(snapshot)
+                snapshot = self._snapshot(reference, cycle, DraftContent(events=snapshot.events, sittings=snapshot.sittings), snapshot.generation)
+            diagnostics = self._diagnostics(snapshot)
+            validation = diagnostics.pop("validation")
+            diagnostics["readyForConfirmation"] = row.status == "draft" and diagnostics["readyForConfirmation"]
             return dict(proposalId=row.id, editRevision=row.edit_revision, historical=row.status == "confirmed",
-                        **validation.model_dump(mode="json", by_alias=True))
+                        **validation, **diagnostics)
 
     def confirm_proposal(self, proposal_id, request):
         with self.session.begin():
@@ -229,8 +308,11 @@ class PlanningService:
             self._fresh(reference, cycle, row)
             self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
             stored = self._stored_snapshot(row)
-            snapshot = self._snapshot(reference, cycle, DraftContent(events=stored.events, sittings=stored.sittings))
+            snapshot = self._snapshot(reference, cycle, DraftContent(events=stored.events, sittings=stored.sittings), stored.generation)
             validation = validate_snapshot(snapshot)
+            if snapshot.generation and any(n.severity == "error" for n in snapshot.generation.notices):
+                raise StoreError("GENERATION_INPUT_REVIEW_REQUIRED",
+                                 notices=[n.model_dump(mode="json", by_alias=True) for n in snapshot.generation.notices])
             if not snapshot.sittings or not any(not e.excluded for e in snapshot.events):
                 raise StoreError("EMPTY_PROPOSAL")
             if not validation.valid:
