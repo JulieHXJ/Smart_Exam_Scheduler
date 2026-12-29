@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Notice } from "./fields";
 import { sittingRoomLabel, sittingRuleLabels, sittingKey, type ExamEvent, type Proposal, type Sitting } from "./model";
-import { examDates, sittingProblems } from "./scheduling";
+import { examDates } from "./presentation";
+import type { Issue } from "./api";
 
-export function ProposalCalendar({ proposal, onInspect, changed }: {
+export function ProposalCalendar({ proposal, onInspect, changed, issues = [] }: {
+  issues?: Issue[];
   proposal: Proposal;
   changed?: Set<string>;
   onInspect: (exam: ExamEvent, sitting: number) => void;
@@ -59,7 +61,7 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
               {reservations.map((block) => <p key={block.id} className="px-1 text-xs text-muted-foreground">
                 {t("{room} reserved", { room: block.target })}{block.reason ? ` · ${block.reason}` : ""}
               </p>)}
-              {entries.map((sitting) => <CalendarExam key={`${sitting.code}-${sitting.number}`} proposal={proposal} sitting={sitting} onInspect={onInspect} changed={changed?.has(sittingKey(sitting))} />)}
+              {entries.map((sitting) => <CalendarExam key={`${sitting.code}-${sitting.number}`} proposal={proposal} sitting={sitting} onInspect={onInspect} issues={issues} changed={changed?.has(sittingKey(sitting))} />)}
             </div>;
           }),
         ])}
@@ -68,13 +70,13 @@ export function ProposalCalendar({ proposal, onInspect, changed }: {
   </section>;
 }
 
-function CalendarExam({ proposal, sitting, onInspect, changed }: {
-  proposal: Proposal; sitting: Sitting; changed?: boolean; onInspect: (event: ExamEvent, number: number) => void;
+function CalendarExam({ proposal, sitting, onInspect, changed, issues }: {
+  issues: Issue[]; proposal: Proposal; sitting: Sitting; changed?: boolean; onInspect: (event: ExamEvent, number: number) => void;
 }) {
   const { t } = useI18n();
   const event = proposal.events.find((item) => item.code === sitting.code);
   if (!event) return null;
-  const hasIssue = sittingProblems(proposal, sitting).length > 0;
+  const hasIssue = issues.some(issue => issue.severity === "error" && issue.sittingKeys.includes(sittingKey(sitting)));
   const labels = sittingRuleLabels(event.sittingRules?.[sitting.number], t);
   return <button type="button" onClick={() => onInspect(event, sitting.number)}
     className={cn("relative grid gap-1 rounded-md border bg-card py-2 pr-2 pl-3 text-left text-xs transition-colors before:absolute before:inset-y-2 before:left-1 before:w-0.5 before:rounded-full before:bg-border hover:bg-hover active:bg-pressed focus-visible:ring-2 focus-visible:ring-ring",

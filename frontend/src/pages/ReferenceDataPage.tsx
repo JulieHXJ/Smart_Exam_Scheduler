@@ -1,7 +1,7 @@
 import { useI18n } from "@/features/language/language";
 import { useState, type ReactNode } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowDownUp, ArrowUp, Pencil, Upload } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Pencil, Upload, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { isDemo } from "@/lib/demo";
@@ -14,7 +14,8 @@ import { ImportHistory } from "@/features/workspace/ImportHistory";
 import { ImportDialog } from "@/features/workspace/ImportDialog";
 import { Notice } from "@/features/workspace/fields";
 import type { EditableReference, ImportKind } from "@/features/workspace/model";
-import { mappingEndpoints } from "@/features/workspace/scheduling";
+import { mappingEndpoints } from "@/features/workspace/presentation";
+import { AddExamDialog } from "@/features/workspace/AddExamDialog";
 import { referenceKey, useWorkspace } from "@/features/workspace/store";
 
 const VIEWS = [{ id: "exams", label: "Exam list" }, { id: "mappings", label: "Exam mappings" }, { id: "rooms", label: "Rooms" }, { id: "history", label: "History" }] as const;
@@ -36,9 +37,10 @@ export function ReferenceDataPage() {
   const [params] = useSearchParams();
   const [sorts, setSorts] = useState<Partial<Record<View, Sort>>>({});
   const [opened, setOpened] = useState(false);
+  const [adding, setAdding] = useState(params.get("add") === "1");
   const [editing, setEditing] = useState<EditableReference>();
   const role = useAuth((state) => state.user?.role);
-  const canEdit = isDemo || role === "admin";
+  const canEdit = !isDemo && role === "admin";
   const view = VIEWS.find((item) => item.id === params.get("view"))?.id ?? "exams";
   const sort: Sort | undefined = sorts[view] ?? (view === "mappings" ? { column: 1, direction: "ascending" } : undefined);
   let headers: string[];
@@ -95,7 +97,7 @@ export function ReferenceDataPage() {
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="text-3xl font-medium tracking-tight">{t("Reference data")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("Exam definitions, rooms and historical schedules used across planning cycles.")}</p></div>
-      <Button onClick={() => setOpened(true)}><Upload /> {t("Import data")}</Button>
+      <div className="flex gap-2">{view === "exams" && canEdit && <Button variant="outline" onClick={() => setAdding(true)}><Plus />{t("Add exam")}</Button>}<Button disabled={!canEdit} onClick={() => setOpened(true)}><Upload /> {t("Import data")}</Button></div>
     </header>
     <nav aria-label={t("Reference data sections")} className="flex gap-1 border-b">
       {VIEWS.map((item) => <NavLink key={item.id} to={`?view=${item.id}`}
@@ -130,6 +132,7 @@ export function ReferenceDataPage() {
       </Table>
     </div> : <Notice>{t("No records yet. Use “Import data” to add a file.")}</Notice>}
     {history.length > 0 && <ImportHistory kind={view} records={history} canEdit={canEdit} />}
+    {adding && canEdit && <AddExamDialog initialCode={params.get("code") ?? ""} initialTitle={params.get("title") ?? ""} onClose={() => setAdding(false)} />}
     {editing && <EditReferenceDialog entry={editing} onClose={() => setEditing(undefined)} />}
     {opened && <ImportDialog initialKind={view} onClose={() => setOpened(false)} />}
   </div>;

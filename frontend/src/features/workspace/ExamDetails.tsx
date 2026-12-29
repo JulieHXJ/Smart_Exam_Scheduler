@@ -1,25 +1,36 @@
 import { useI18n } from "@/features/language/language";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatDisplayDateWithWeekday } from "@/features/planning/draft/capacity";
 import { RoomBatchFields, type BatchRow } from "./RoomBatchFields";
 import { Field, Labels, Notice, Select } from "./fields";
-import { sittingRuleLabels, sittingRooms, type ExamEvent, type Proposal, type Sitting, type SittingRule } from "./model";
-import { examDates, sittingProblems, planExamSittings, suggestPlacements } from "./scheduling";
+import { sittingRuleLabels, sittingRooms, type Cycle, type ExamEvent, type Proposal, type Sitting, type SittingRule } from "./model";
+import { examDates } from "./presentation";
+import { useWorkspace } from "./store";
+import { issueText, failureText } from "./feedback";
+import type { Check } from "./api";
 
 const emptyBatchRow: BatchRow = { slotId: "", room: "", secondRoom: "", thirdRoom: "" };
 
-export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, rebalance = false }: {
+export function ExamDetails({ event: initialEvent, sittingNumber, proposal: initialProposal, cycle: initialCycle, onSave, onClose, rebalance = false }: {
+  cycle?: Cycle;
   event: ExamEvent;
   sittingNumber: number;
   proposal: Proposal;
-  onSave?: (proposal: Proposal) => void;
+  onSave?: (proposal: Proposal) => Promise<void>;
   onClose: () => void;
   rebalance?: boolean;
 }) {
   const { language, t } = useI18n();
+  // Freeze the editor's source revision. Reloading another tab must not turn
+  // unsaved old form values into an update against a newer edit revision.
+  const [proposal] = useState(initialProposal), [event] = useState(initialEvent), [cycle] = useState(initialCycle);
+  const sourceChanged = initialProposal.editRevision !== proposal.editRevision || initialProposal.referenceRevision !== proposal.referenceRevision || initialCycle?.revision !== cycle?.revision;
+  const saving = useWorkspace(s => s.busy || s.needsReload);
+  const busy = saving || sourceChanged;
+  const preview = useWorkspace(s => s.preview), suggest = useWorkspace(s => s.suggestions), batches = useWorkspace(s => s.batches);
   const placement = proposal.sittings.find((item) => item.code === event.code && item.number === sittingNumber);
   const examPlacements = proposal.sittings.filter((item) => item.code === event.code);
   const [allowedRooms, setAllowedRooms] = useState(() => (event.allowedRooms ?? event.labRooms) ?? proposal.rooms.filter((room) => room.digital === event.digital).map((room) => room.code));
@@ -42,7 +53,9 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
   const [slotId, setSlotId] = useState(rule?.time?.kind === "slot" ? rule.time.slotId : placement?.slotId ?? "");
   const [room, setRoom] = useState(rule?.room ?? placement?.room ?? "");
   const [secondRoom, setSecondRoom] = useState(placement?.secondRoom ?? "");
-  const [showSuggestions, setShowSuggestions] = useState(() => rebalance || Boolean(placement && sittingProblems(proposal, placement).length));
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggested, setSuggestions] = useState<Sitting[]>([]);
+  const [suggestionKey, setSuggestionKey] = useState('');
   const slot = proposal.constraints.slots.find((item) => item.id === slotId);
   const [timeEdited, setTimeEdited] = useState(false);
   const time: SittingRule["time"] = timeMode === "date" && date ? { kind: "date", date }
@@ -98,11 +111,33 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
     events: proposal.events.map((item) => item.code === event.code ? updatedEvent : item),
     sittings: batchMode ? [...sittings, ...batchSittings] : target ? [...sittings, target] : sittings,
   };
-  const problems = batchMode ? [...new Set(batchSittings.flatMap((item) => sittingProblems(updated, item)))]
-    : target ? sittingProblems(updated, target) : [];
   const dates = examDates(proposal.constraints);
   const editable = Boolean(onSave);
-  const suggestions = !batchMode && showSuggestions ? suggestPlacements(updated, updatedEvent, sittingNumber, date, slotId, room, rebalance && problems.length === 0) : [];
+  const [feedback, setFeedback] = useState<{ key: string; check?: Check; error?: string }>();
+  const serialized = JSON.stringify(updated);
+  useEffect(() => {
+    if (!editable || !cycle) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void preview(cycle, JSON.parse(serialized)).then(check => { if (active) setFeedback({ key: serialized, check }); })
+        .catch(error => { if (active) setFeedback({ key: serialized, error: failureText(error) }); });
+    }, 350);
+    return () => { active = false; clearTimeout(timer); };
+  }, [cycle, editable, preview, serialized]);
+  const problems = feedback?.key === serialized ? feedback.check?.issues.filter(issue => issue.severity !== 'information' &&
+    (issue.sittingKeys.some(key => key.startsWith(`${event.code}:`)) || issue.params.eventCode === event.code)) ?? [] : [];
+  const suggestions = suggestionKey === serialized ? suggested : [];
+  async function saveEdits() {
+    try { await onSave?.(updated); } catch (error) { setInputError(failureText(error)); }
+  }
+  async function requestSuggestions() {
+    if (!cycle) return;
+    setShowSuggestions(false);
+    try {
+      const result = await suggest(cycle, updated, event.code, sittingNumber, { preferredDate: date || undefined, preferredSlot: slotId || undefined, preferredRoom: room || undefined, rebalance });
+      setSuggestions(result); setSuggestionKey(serialized); setShowSuggestions(true);
+    } catch (error) { setInputError(failureText(error)); }
+  }
 
   return <Sheet open onOpenChange={onClose}>
     <SheetContent className="overflow-y-auto sm:max-w-md">
@@ -125,7 +160,7 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
           if (!excluded && Object.keys(batchLocks).some((number) => Number(number) > updatedEvent.sittings)) {
             return setInputError("Keep the sittings with fixed dates, slots or rooms.");
           }
-          onSave?.(updated);
+          void saveEdits();
           return;
         }
         if (!excluded && ((timeMode && !time) || (fixedRoom && !room))) {
@@ -135,9 +170,9 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
         if (!excluded && !target && partialPlacement) {
           return setInputError("Choose a date, slot and room, or clear the placement.");
         }
-        onSave?.(updated);
+        void saveEdits();
       }}>
-        <fieldset className="grid gap-3" disabled={!editable}>
+        <fieldset className="grid gap-3" disabled={!editable || busy}>
           <Field label={t("Examiner")}><Input value={examiner} placeholder={t("Unassigned")} onChange={(e) => setExaminer(e.target.value)} /></Field>
           <Field label={t("Additional assigned examiner")}><Input value={secondExaminer} placeholder={t("Optional")} onChange={(e) => setSecondExaminer(e.target.value)} /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -150,7 +185,7 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={excluded} onChange={(e) => setExcluded(e.target.checked)} /> {t("Exclude from this proposal")}</label>
         </fieldset>
         {batchMode ? <RoomBatchFields proposal={proposal} event={updatedEvent} date={batchDate} rows={batchRows}
-          disabled={!editable || excluded} onDate={setBatchDate} onRows={setBatchRows} onRooms={(selected) => {
+          disabled={!editable || excluded || busy} onDate={setBatchDate} onRows={setBatchRows} onRooms={(selected) => {
             setAllowedRooms(selected);
             setBatchRows(batchRows.map((row) => {
               const [room = "", secondRoom = "", thirdRoom = ""] =
@@ -159,22 +194,14 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
             }));
           }}
           onSuggest={() => {
-            const unassigned = { ...updatedEvent, sittingRules: batchLocks };
-            const input = {
-              ...updated,
-              events: updated.events.map((item) => item.code === event.code ? unassigned : item),
-              sittings,
-            };
-            const placements = planExamSittings(input, unassigned, batchDate ? [batchDate] : undefined);
-            if (!placements.length) return setInputError("No complete assignment fits. Check the enabled time slots, available rooms and seat count.");
-            setInputError("");
-            setBatchDate(placements[0].date);
-            setCount(String(placements.length));
-            setBatchRows(placements.map((item) => ({
-              slotId: item.slotId, room: item.room, secondRoom: item.secondRoom ?? "", thirdRoom: item.thirdRoom ?? "",
-            })));
+            if (!cycle) return;
+            void batches(cycle, updated, event.code, batchDate || undefined).then(placements => {
+              if (!placements.length) return setInputError("No complete assignment fits. Check the enabled time slots, available rooms and seat count.");
+              setInputError(""); setBatchDate(placements[0].date); setCount(String(placements.length));
+              setBatchRows(placements.map(item => ({ slotId: item.slotId, room: item.room, secondRoom: item.secondRoom ?? "", thirdRoom: item.thirdRoom ?? "" })));
+            }).catch(error => setInputError(failureText(error)));
           }} />
-          : <fieldset disabled={!editable || excluded} className="grid gap-3 border-t pt-3">
+          : <fieldset disabled={!editable || excluded || busy} className="grid gap-3 border-t pt-3">
           <Field label={t("Time constraint")}><Select value={timeMode} onChange={(e) => {
             setTimeMode(e.target.value as typeof timeMode); setTimeEdited(true);
           }}>
@@ -203,9 +230,9 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
             setDate(""); setSlotId(""); setRoom(""); setSecondRoom(""); setTimeMode(""); setFixedRoom(false); setManual(false);
           }}>{t("Clear placement")}</Button>}
         </fieldset>}
-        {problems.length > 0 && <Notice error>{problems.map((problem) => t(problem)).join(" ")}</Notice>}
+        {problems.length > 0 && <Notice error>{problems.map(problem => issueText(problem,t)).join(" ")}</Notice>}
         {editable && !batchMode && !manual && !excluded && (!target || problems.length > 0 || rebalance) && <>
-          <Button type="button" variant="outline" onClick={() => setShowSuggestions(true)}>{rebalance ? t("Suggest less crowded dates") : t("Suggest placements")}</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void requestSuggestions()}>{rebalance ? t("Suggest less crowded dates") : t("Suggest placements")}</Button>
           {showSuggestions && !suggestions.length && <Notice>{rebalance && !problems.length ? t("No valid single-sitting move reduces the daily load. Check the locks and availability or regenerate to move grouped sittings.") : t("No valid placement within the configured days, slots and locks.")}</Notice>}
           {suggestions.map((candidate) => {
             const option = proposal.constraints.slots.find((item) => item.id === candidate.slotId);
@@ -215,8 +242,10 @@ export function ExamDetails({ event, sittingNumber, proposal, onSave, onClose, r
             }}>{candidate.date} · {option?.start} · {sittingRooms(candidate).join(" + ")}</Button>;
           })}
         </>}
+        {sourceChanged && <Notice>{t('The source version changed. Your unsaved fields are retained. Close and reopen the editor to review the latest version.')}</Notice>}
+        {feedback?.key === serialized && feedback.error && <Notice error>{t(feedback.error)}</Notice>}
         {inputError && <Notice error>{t(inputError)}</Notice>}
-        {editable && <SheetFooter className="p-0"><Button type="submit">{t("Save exam changes")}</Button></SheetFooter>}
+        {editable && <SheetFooter className="p-0"><Button type="submit" disabled={busy}>{t("Save exam changes")}</Button></SheetFooter>}
       </form>
     </SheetContent>
   </Sheet>;

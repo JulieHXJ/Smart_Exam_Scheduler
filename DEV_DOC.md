@@ -1,6 +1,6 @@
 # Smart Exam Scheduler — Developer Documentation
 
-**Status:** The browser workspace supports cycle setup, reference and registration imports, proposal review and confirmation. FastAPI provides email OTP and school-file previews.
+**Status:** React consumes the persistent FastAPI planning APIs for reference/cycle inputs, generation, validation and confirmation. PostgreSQL is required. FastAPI also provides email OTP and school-file previews.
 **Updated:** Nov 2026
 
 ## 1. Architectural goal
@@ -170,7 +170,12 @@ See [StudyPlan, ExamDefinition and BZV import](docs/study-plan-import.md) for fi
 
 ## 8. Planning workspace and data imports
 
-The React workspace in `frontend/src/features/workspace/` persists reference data, cycles, proposals and import history in browser local storage. The local app and Pages demo use separate storage keys. FastAPI returns normalized preview data from `POST /api/imports/{kind}/preview`. **Apply import** stores the accepted rows in the browser workspace. The planning API endpoints listed above are a separate prototype. Shared database persistence for this workspace is future work.
+The React workspace in `frontend/src/features/workspace/` uses an in-memory API
+cache over the PostgreSQL planning store. Applying an import saves its selected
+rows and audit through a guarded server write. Failed/stale writes never become
+saved browser state. The old localStorage workspace remains available for backup
+and explicit copying into an empty server store. See [the PR4 workflow and
+migration guide](docs/frontend-planning-api.md).
 
 | Data | Supported workflow | Acceptance check |
 | --- | --- | --- |
@@ -189,7 +194,7 @@ Reports from supported imports are saved under **Reference Data → Import histo
 ## 9. Next milestones
 
 1. Validate school data with the exam office, especially portfolio components, placeholder exam numbers and shared-exam mappings.
-2. Connect the workspace to persistent backend storage for reference data, planning cycles and schedule versions.
+2. Complete PR5 cleanup of the retired frontend engine and transitional parity harness.
 3. Extend scheduling constraints and benchmark proposal generation against representative planning cycles.
 4. Harden deployment and access controls for shared use.
 
@@ -201,6 +206,7 @@ Set these server environment variables in Render:
 
 | Variable | Value |
 | --- | --- |
+| `DATABASE_URL` | Server-only SSL-enabled Supabase PostgreSQL connection string |
 | `EMAIL_TRANSPORT` | `brevo` |
 | `BREVO_API_KEY` | API key created in Brevo |
 | `BREVO_SENDER_EMAIL` | Sender address registered and verified in Brevo |
@@ -209,6 +215,6 @@ Set these server environment variables in Render:
 | `ALLOWED_ADMIN_EMAILS` | Comma-separated addresses for pilot users who need to import data |
 | `ALLOWED_TEST_EMAILS` | Comma-separated addresses for the other pilot users |
 
-For this MVP workflow, planning workspaces are per browser. The service keeps login challenges and sessions in memory. A service restart can require a new login. No Postgres instance is needed for this browser-local pilot.
+Planning data is shared through PostgreSQL. Apply the existing Alembic migrations and run `python -m app.planning.check_database` before switching the frontend. A missing database produces a retry/error state. The service still keeps login challenges and sessions in memory, so a service restart can require a new login.
 
 After deployment, check `/health`, then ask a consenting tester with a school mailbox to sign in and confirm the code arrived. Test one small simulated import and generate a draft before distributing the URL. Use synthetic data for this pilot.

@@ -1,4 +1,6 @@
+import { planningGerman } from "./de-planning";
 export const german: Readonly<Record<string, string>> = {
+  ...planningGerman,
   "Language": "Sprache",
   "Home": "Startseite",
   "Reference data": "Stammdaten",

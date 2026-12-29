@@ -15,7 +15,7 @@ after(async () => {
   if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
   else delete globalThis.window;
 });
-const { useWorkspace: store } = await server.ssrLoadModule("/src/features/workspace/store.ts");
+const { useWorkspace: store } = await server.ssrLoadModule("/src/features/workspace/legacy-store.ts");
 beforeEach(() => store.setState({
   reference: { exams: [], rooms: [], mappings: [], history: [] },
   referenceRevision: 0, imports: [], cycles: [], referenceImportUndo: undefined,

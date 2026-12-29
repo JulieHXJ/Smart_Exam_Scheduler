@@ -121,3 +121,15 @@ JSONB snapshot, with no new tables or direct browser database access. Confirmati
 reruns validation and rejects stale revisions, changed baselines and unresolved
 input errors. See [the generation contract](../backend-proposal-generator.md).
 Frontend cutover remains PR4; deletion of transitional implementations remains PR5.
+
+
+## PR4 caller migration
+
+Production React now consumes persistent reference/cycle/proposal APIs and renders
+backend validation/generation results. Its query cache is memory-only; explicit
+revision checks and server acknowledgement protect writes. Old browser workspaces
+can be backed up and explicitly copied into an empty server; browser confirmation
+flags become review drafts, never trusted confirmations. Extra read-only editor
+preview/batch adapters reuse the same backend snapshot reconstruction and rules.
+See [the frontend API guide](../frontend-planning-api.md). Retired frontend engine
+and local-store modules remain solely in the transitional test harness for PR5.

@@ -110,6 +110,7 @@ function ImportDetails({ record, canUndo, undoNote, onUndo, onClose }: {
 
 export function ImportHistory({ kind, records, canEdit }: { kind: ReferenceKind; records: ImportRecord[]; canEdit: boolean }) {
   const { language, t } = useI18n();
+  const saving = useWorkspace(s => s.busy || s.needsReload);
   const undoLatestImport = useWorkspace((state) => state.undoLatestImport);
   const legacyUndo = useWorkspace((state) => state.referenceImportUndo?.id);
   const [opened, setOpened] = useState<ImportRecord>();
@@ -160,10 +161,8 @@ export function ImportHistory({ kind, records, canEdit }: { kind: ReferenceKind;
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => setConfirming(false)}>{t("Cancel")}</Button>
-          <Button className="bg-destructive text-white hover:bg-destructive/90" onClick={() => {
-            setResult(undoLatestImport(kind));
-            setConfirming(false);
-            setOpened(undefined);
+          <Button disabled={saving} className="bg-destructive text-white hover:bg-destructive/90" onClick={async () => {
+            try { setResult(await undoLatestImport(kind)); setConfirming(false); setOpened(undefined); } catch { /* Retain dialog on error. */ }
           }}>{t("Undo import")}</Button>
         </DialogFooter>
       </DialogContent>

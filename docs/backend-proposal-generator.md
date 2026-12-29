@@ -1,8 +1,9 @@
 # PR3: backend proposal generation
 
 Baseline: `e5a157c2ce90edf9065315eaf493d2e65940c900` (main, merged PR #52).
-Frontend cutover remains PR4; removal of the TypeScript engine remains PR5.
-This change adds backend capabilities; it does not synchronize browser localStorage.
+At the PR3 increment, frontend cutover remained PR4. That caller migration is now
+implemented in [the PR4 guide](frontend-planning-api.md); removal of the retired
+TypeScript engine remains PR5.
 
 ## Ownership and algorithm
 

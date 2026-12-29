@@ -174,7 +174,7 @@ test("deletes only the selected confirmed schedule and preserves the next versio
     } },
   });
   try {
-    const { useWorkspace } = await server.ssrLoadModule("/src/features/workspace/store.ts");
+    const { useWorkspace } = await server.ssrLoadModule("/src/features/workspace/legacy-store.ts");
     const reference = { exams: [], rooms, history: [], mappings: [] };
     const first = { id: "first", version: 1, confirmedAt: "2027-01-15T12:00:00Z" };
     const draft = { id: "draft", version: 2 };

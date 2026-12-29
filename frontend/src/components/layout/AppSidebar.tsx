@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
+import { useWorkspace } from "@/features/workspace/store";
+import { useAuth } from "@/features/auth/store";
 import { CreateCycleDialog } from "@/features/workspace/CycleDialogs";
 import {
   Sidebar,
@@ -38,6 +40,8 @@ const NAV: NavItem[] = [
 export function AppSidebar() {
   const { t } = useI18n();
   const { state, setOpenMobile } = useSidebar();
+  const ready = useWorkspace(s => s.status === "ready" && !s.busy && !s.needsReload);
+  const canEdit = useAuth(s => s.user?.role === "admin");
   const [creating, setCreating] = useState(false);
 
   return (
@@ -72,7 +76,7 @@ export function AppSidebar() {
         <SidebarFooter className="gap-3">
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip={t("New planning cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
+              <SidebarMenuButton disabled={!ready || !canEdit} tooltip={t("New planning cycle")} className="h-10 bg-sidebar-foreground text-sidebar hover:bg-sidebar-foreground/90 hover:text-sidebar"
                 onClick={() => { setOpenMobile(false); setCreating(true); }}>
                 <Plus /><span>{t("New planning cycle")}</span>
               </SidebarMenuButton>

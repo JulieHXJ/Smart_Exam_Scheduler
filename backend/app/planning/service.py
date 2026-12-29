@@ -4,8 +4,10 @@ from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError
 
-from app.scheduling.generator.models import Budget, GenerationInputError, GenerationLimit
+from app.scheduling.generator.models import Budget, GenerationInfo, GenerationInputError, GenerationLimit
+from app.scheduling.generator.events import input_notices
 from app.scheduling.generator.proposal import generate_proposal, pending_exams, suggest_placements
+from app.scheduling.generator.batching import plan_exam_sittings
 from app.scheduling.rules.shared_exams import SharedReference, registration_count, registration_conflicts, shared_code
 from app.scheduling.validator import validate_snapshot
 from .models import PlanningCycle, PlanningProposal
@@ -253,6 +255,8 @@ class PlanningService:
             self._fresh(reference, cycle, row)
             self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
             snapshot = self._stored_snapshot(row)
+            if request.draft is not None:
+                snapshot = self._snapshot(reference, cycle, request.draft, snapshot.generation)
             event = next((e for e in snapshot.events if e.code == request.code and not e.excluded), None)
             if event is None or request.number > event.sittings:
                 raise StoreError("SITTING_NOT_FOUND", 404)
@@ -324,3 +328,64 @@ class PlanningService:
             cycle.current_proposal_id = row.id
             cycle.updated_at, cycle.updated_by = now(), self.actor
             return self._proposal_response(row)
+
+
+    def preview_proposal(self, proposal_id, request, batch=False):
+        """Validate/suggest unsaved form edits without saving a partial draft."""
+        with self.session.begin():
+            reference, cycle, row = self._locked_proposal(proposal_id, writable=False)
+            if row.status != "draft":
+                raise StoreError("PROPOSAL_IMMUTABLE")
+            self._expected(reference, cycle, request)
+            self._fresh(reference, cycle, row)
+            self._revision(row.edit_revision, request.expected_edit_revision, "STALE_PROPOSAL")
+            snapshot = self._snapshot(reference, cycle, request.draft, self._stored_snapshot(row).generation)
+            if not batch:
+                return self._diagnostics(snapshot)
+            event = next((e for e in snapshot.events if e.code == request.code and not e.excluded), None)
+            if event is None:
+                raise StoreError("EXAM_NOT_FOUND", 404)
+            if request.release_manual:
+                # Explicit form action releases manual placements only in this
+                # read-only search. Date/slot/room locks stay enforced.
+                for rule in event.sitting_rules.values():
+                    rule.manual, rule.manual_slot = False, None
+                snapshot.sittings = [s for s in snapshot.sittings if s.code != event.code]
+            try:
+                placements = plan_exam_sittings(snapshot, event,
+                    [request.preferred_date] if request.preferred_date else None)
+            except GenerationLimit:
+                raise StoreError("GENERATION_LIMIT_EXCEEDED", limit=Budget().limit) from None
+            return dict(proposalId=row.id, editRevision=row.edit_revision,
+                        suggestions=[s.model_dump(mode="json", by_alias=True) for s in placements])
+
+    def import_browser_workspace(self, request):
+        """One atomic opt-in copy into an empty store, never a silent merge.
+
+        Browser confirmation/version/revision flags are not accepted. Historical
+        placements become review drafts rebuilt against each cycle's inputs.
+        """
+        with self.session.begin():
+            reference = self._reference(lock=True)
+            self._revision(reference.revision, request.expected_reference_revision, "STALE_REFERENCE")
+            if self.repo.cycles() or any(reference.document["reference"].get(key) for key in ("exams", "rooms", "mappings", "history")) or reference.document.get("imports"):
+                raise StoreError("BROWSER_IMPORT_REQUIRES_EMPTY_STORE")
+            identities = [(c.term, c.year) for c in request.cycles]
+            if len(set(identities)) != len(identities):
+                raise StoreError("DUPLICATE_BROWSER_CYCLE", 422)
+            reference.document = dict(reference=request.reference.model_dump(mode="json", by_alias=True),
+                                      imports=request.imports)
+            reference.revision += 1
+            reference.updated_at, reference.updated_by = now(), self.actor
+            drafts = 0
+            for incoming in request.cycles:
+                cycle = PlanningCycle(id=f"{incoming.term.lower()}-{incoming.year}", term=incoming.term, year=incoming.year,
+                                      inputs=incoming.inputs.model_dump(mode="json", by_alias=True), updated_by=self.actor)
+                self.session.add(cycle)
+                self.session.flush()
+                for content in incoming.drafts:
+                    notices = input_notices(CycleInputs.model_validate(cycle.inputs), request.reference)
+                    snapshot = self._snapshot(reference, cycle, content, GenerationInfo(origin="browser-import", notices=notices))
+                    self._save_proposal(reference, cycle, snapshot)
+                    drafts += 1
+            return dict(importedCycles=len(request.cycles), importedDrafts=drafts)

@@ -18,7 +18,7 @@ import { MappingReview } from "./MappingReview";
 import { StudyPlanReview } from "./StudyPlanReview";
 import { leftOutCount, type Cycle, type ExamDefinition, type HistoricalEntry, type ImportAudit, type ImportBatch, type ImportKind, type Mapping, type Room } from "./model";
 import { knownPrerequisiteCodes } from "./registration-review";
-import { activeMappings, registrationIssues, sharedCode } from "./scheduling";
+
 import { referenceKey, useWorkspace } from "./store";
 
 type Step = "file" | "check" | "review" | "import";
@@ -79,13 +79,18 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>("file");
   const [error, setError] = useState("");
+  const saving = useWorkspace(s => s.busy || s.needsReload);
   const importData = useWorkspace((state) => state.importData);
   const reference = useWorkspace((state) => state.reference);
   const imports = useWorkspace((state) => state.imports);
   const prerequisites = knownPrerequisiteCodes(imports);
-  const selectedBatch = batch && selectImportRows(batch, deselected, (code) => sharedCode(code, reference));
+  const canonicalCodes = useWorkspace(s => s.canonicalCodes);
+  const [expectedReferenceRevision] = useState(useWorkspace.getState().referenceRevision);
+  const [expectedCycleRevision] = useState(cycle?.revision);
+  const canonical = (code: string) => canonicalCodes[code] ?? code;
+  const selectedBatch = batch && selectImportRows(batch, deselected, canonical);
   const issues = selectedBatch?.kind === "registrations"
-    ? registrationIssues(reference, selectedBatch.rows.map((row) => row.code)).filter((code) => !prerequisites.has(code)) : [];
+    ? selectedBatch.rows.map(row => row.code).filter(code => !reference.exams.some(exam => exam.code === code || canonical(exam.code) === code)).filter((code) => !prerequisites.has(code)) : [];
   const approved = Object.values(approvals);
   const approvedMappings = Object.values(mappingApprovals);
   const rows = selectedBatch?.kind === "exams" ? [...selectedBatch.rows, ...approved]
@@ -184,7 +189,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
       if (cycle) {
         data.set("cycle_term", `${cycle.term} ${cycle.year}`);
         data.set("allow_historical", String(historical));
-        data.set("aliases", JSON.stringify(Object.fromEntries(activeMappings(reference).map(({ code }) => [code, sharedCode(code, reference)]))));
+        data.set("aliases", JSON.stringify(Object.fromEntries(reference.mappings.map(({ code }) => [code, canonical(code)]))));
       }
       if (kind === "mappings") {
         data.set("catalog", JSON.stringify(reference.exams.map(({ code, program, spo, title }) => ({ code, program, spo, title }))));
@@ -213,7 +218,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     }
   }
 
-  function applyImport() {
+  async function applyImport() {
     if (!file || !batch || !selectedBatch) return;
     const selected = selectedBatch.kind === "exams" ? { kind: "exams" as const, rows: [...selectedBatch.rows, ...approved] }
       : selectedBatch.kind === "mappings" ? { kind: "mappings" as const, rows: [...selectedBatch.rows, ...approvedMappings] } : selectedBatch;
@@ -235,8 +240,8 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
     const report = manuallyApproved.length || left.length
       ? { notes: [], ...audit, ...(manuallyApproved.length ? { manuallyApproved } : {}), ...(left.length ? { deselected: left } : {}) }
       : audit;
-    importData(selected, file.name, cycle?.id, report);
-    onClose();
+    try { await importData(selected, file.name, cycle?.id, report, expectedReferenceRevision, expectedCycleRevision); onClose(); }
+    catch (error) { setError(error instanceof Error ? error.message : "Import failed."); }
   }
 
   // Programmes and SPOs in an exam import, e.g. "BIS SPO 2019 · 12 exams", shown again before importing.
@@ -479,7 +484,7 @@ export function ImportDialog({ initialKind, cycle, onClose }: { initialKind: Imp
         </ul>}
         <DialogFooter>
           <Button variant="outline" onClick={() => setConfirming(false)}>{t("Back")}</Button>
-          <Button onClick={() => { setConfirming(false); applyImport(); }}>{t("Import {count} rows", { count: rows.length })}</Button>
+          <Button disabled={saving} onClick={() => { setConfirming(false); void applyImport(); }}>{t("Import {count} rows", { count: rows.length })}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

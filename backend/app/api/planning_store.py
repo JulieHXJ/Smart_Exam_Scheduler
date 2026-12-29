@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.core import get_current_user, require_admin
 from app.db.session import database_engine
 from app.planning.schemas import (
-    ConfirmRequest, CycleCreate, CycleWrite, DraftCreate, DraftWrite, ReferenceWrite, RevisionRequest, GenerateRequest, SuggestRequest,
+    ConfirmRequest, CycleCreate, CycleWrite, DraftCreate, DraftWrite, ReferenceWrite, RevisionRequest, GenerateRequest, SuggestRequest, PreviewRequest, BatchSuggestRequest, BrowserImport,
 )
 from app.planning.service import PlanningService, StoreError
 
@@ -95,3 +95,18 @@ def generate_proposal(cycle_id: str, body: GenerateRequest, store=Depends(get_st
 @router.post("/proposals/{proposal_id}/suggestions")
 def suggest_placements(proposal_id: str, body: SuggestRequest, store=Depends(get_store)):
     return store.suggest_placements(proposal_id, body)
+
+
+@router.post("/proposals/{proposal_id}/preview")
+def preview_proposal(proposal_id: str, body: PreviewRequest, store=Depends(get_store)):
+    return store.preview_proposal(proposal_id, body)
+
+
+@router.post("/proposals/{proposal_id}/batch-suggestions")
+def suggest_batches(proposal_id: str, body: BatchSuggestRequest, store=Depends(get_store)):
+    return store.preview_proposal(proposal_id, body, batch=True)
+
+
+@router.post("/import-browser-workspace", status_code=201, dependencies=[Depends(require_admin)])
+def import_browser_workspace(body: BrowserImport, store=Depends(get_store)):
+    return store.import_browser_workspace(body)

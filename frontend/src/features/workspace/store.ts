@@ -1,268 +1,170 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { isDemo } from "@/lib/demo";
-import { exams, rooms } from "@/features/planning/mock-data";
-import { mergeTags, nextProposalVersion, type Constraints, type Cycle, type ImportAudit, type ImportBatch, type ImportRecord, type EditableReference, type Proposal, type ReferenceChange, type ReferenceData, type RegistrationDecision, type Term, type UndoResult, UNDO_LIMIT } from "./model";
-import { generateProposal, getPendingEvents, sittingProblems } from "./scheduling";
+/** In-memory query cache. PostgreSQL owns all production planning data. */
+import { create } from 'zustand';
+import { ApiError } from '@/lib/api';
+import { isDemo } from '@/lib/demo';
+import { useAuth } from '@/features/auth/store';
+import { exams, rooms } from '@/features/planning/mock-data';
+import { planningApi, fromCycle, fromProposal, cycleInputs, type Check, type Generated, type LegacyImport, type PlanningApi } from './api';
+import { failureText } from './feedback';
+import { editReference, importReference, undoReference, type ReferenceState } from './reference-state';
+import type { Constraints, Cycle, EditableReference, ImportAudit, ImportBatch, Proposal, ReferenceData, RegistrationDecision, Sitting, Term } from './model';
+export { referenceKey, latestImport } from './reference-state';
+const emptyReference = (): ReferenceData => ({ exams: [], mappings: [], rooms: [], history: [] });
+type Data = ReferenceState & { referenceRevision: number; cycles: Cycle[]; canonicalCodes: Record<string, string>; checks: Record<string, Check> };
+type State = Data & { status: 'idle' | 'loading' | 'ready' | 'error'; busy: boolean; error?: string; needsReload: boolean };
+const initial = (): State => ({ reference: emptyReference(), imports: [], referenceRevision: 0, cycles: [], canonicalCodes: {}, checks: {}, status: 'idle', busy: false, needsReload: false });
+const draft = (proposal: Proposal) => ({ events: proposal.events, sittings: proposal.sittings });
 
-const sampleData: ReferenceData = {
-  exams: exams.map((exam) => ({
-    code: `DEMO-${exam.id.slice(2)}`, title: exam.title, program: exam.program,
-    spo: exam.spo, semester: String(exam.semester), requirement: exam.flags.includes("repeater") ? "Compulsory repeater" : "Mandatory",
-    format: exam.flags.includes("digital") ? "digital" : "written",
-    duration: exam.durationMinutes, examiner: exam.examiner, estimate: exam.estimatedStudents,
-  })),
-  rooms: rooms.map((room) => ({
-    code: room.name.toUpperCase(), name: room.name, capacity: room.capacity,
-    equipment: room.type === "lab" ? "Computer lab" : "", digital: room.type === "lab",
-  })),
-  mappings: [],
-  history: [],
-};
-
-function upsert<T>(existing: T[], incoming: T[], key: (entry: T) => string) {
-  const indexed = new Map(existing.map((entry) => [key(entry), entry]));
-  for (const entry of incoming) indexed.set(key(entry), entry);
-  return [...indexed.values()];
-}
-
-export function referenceKey(kind: keyof ReferenceData, row: ReferenceData[keyof ReferenceData][number]) {
-  if (kind === "exams" && "program" in row) return JSON.stringify([row.code, row.program, row.spo]);
-  if (kind === "history") return JSON.stringify(Object.values(row));
-  return row.code;
-}
-
-type ReferenceKind = keyof ReferenceData;
-type ReferenceRow = ReferenceData[ReferenceKind][number];
-
-/** The rows of one kind that differ between two reference states, as changes from old to new. */
-function diffReference(kind: ReferenceKind, before: ReferenceData, after: ReferenceData): ReferenceChange[] {
-  const previous = new Map<string, ReferenceRow>(before[kind].map((row) => [referenceKey(kind, row), row]));
-  return after[kind].flatMap((row) => {
-    const key = referenceKey(kind, row);
-    const old = previous.get(key);
-    return old && JSON.stringify(old) === JSON.stringify(row) ? [] : [{ key, before: old, after: row }];
+export function createWorkspace(client: PlanningApi = planningApi, options: { canWrite?: () => boolean; demo?: boolean; onUnauthorized?: () => void } = {}) {
+  let epoch = 0;
+  return create<State & {
+    clear: () => void; load: () => Promise<void>;
+    createCycle: (term: Term, year: number, constraints: Constraints) => Promise<string>;
+    archiveCycle: (id: string, revision: number) => Promise<void>;
+    importData: (batch: ImportBatch, file: string, cycleId?: string, audit?: ImportAudit, expectedReferenceRevision?: number, expectedCycleRevision?: number) => Promise<void>;
+    undoLatestImport: (kind: keyof ReferenceData) => Promise<import('./model').UndoResult | undefined>;
+    undoRegistrationImport: (cycle: Cycle) => Promise<void>;
+    editReference: (previous: EditableReference, updated: EditableReference) => Promise<void>;
+    updateConstraints: (cycle: Cycle, constraints: Constraints) => Promise<void>;
+    setRegistrationDecision: (cycle: Cycle, code: string, decision: RegistrationDecision) => Promise<void>;
+    generate: (cycle: Cycle, previous?: Proposal) => Promise<{ proposal: Proposal; changes: Generated['changes'] }>;
+    saveProposal: (cycleId: string, proposal: Proposal) => Promise<Proposal>;
+    validate: (proposalId: string) => Promise<Check>;
+    preview: (cycle: Cycle, proposal: Proposal) => Promise<Check>;
+    confirm: (cycle: Cycle, proposal: Proposal) => Promise<Proposal>;
+    suggestions: (cycle: Cycle, proposal: Proposal, code: string, number: number, preferences?: { preferredDate?: string; preferredSlot?: string; preferredRoom?: string; rebalance?: boolean }) => Promise<Sitting[]>;
+    batches: (cycle: Cycle, proposal: Proposal, code: string, preferredDate?: string) => Promise<Sitting[]>;
+    importLegacy: (body: Omit<LegacyImport, 'expectedReferenceRevision'>) => Promise<void>;
+  }>((set, get) => {
+    type Patch = Partial<State>;
+    async function run<T>(task: (state: State) => Promise<{ patch?: Patch; value: T }>, write = true): Promise<T> {
+      const state = get(), token = epoch;
+      if (state.busy) throw new ApiError(409, 'Wait for the current request.', { code: 'BUSY' });
+      if (state.status !== 'ready' || state.needsReload) throw new ApiError(409, 'Reload required.', { code: 'RELOAD_REQUIRED' });
+      if (write && (options.demo || options.canWrite?.() === false)) throw new ApiError(403, 'Only administrators can change planning data.');
+      set({ busy: true, error: undefined });
+      try {
+        const result = await task(state);
+        if (token !== epoch) throw new Error('The active session changed.');
+        set({ ...result.patch, busy: false });
+        return result.value;
+      } catch (error) {
+        if (token === epoch) {
+          const uncertain = error instanceof ApiError ? error.status === 409 || error.status >= 500 : write;
+          set({ error: failureText(error), busy: false, needsReload: uncertain || get().needsReload });
+          if (error instanceof ApiError && error.status === 401) { get().clear(); options.onUnauthorized?.(); }
+        }
+        throw error;
+      }
+    }
+    async function referencePatch(next: ReferenceState, state: State): Promise<Patch> {
+      const saved = await client.saveReference({ reference: next.reference, imports: next.imports, expectedRevision: state.referenceRevision });
+      const resolution = await client.resolve(saved.reference);
+      return { reference: saved.reference, imports: saved.imports, referenceRevision: saved.revision, canonicalCodes: resolution.canonicalCodes, checks: {}, referenceImportUndo: undefined };
+    }
+    const replaceCycle = (state: State, cycle: Cycle) => ({ cycles: state.cycles.map(item => item.id === cycle.id ? cycle : item), checks: {} });
+    const guards = (cycle: Cycle, proposal?: Proposal) => ({ expectedCycleRevision: cycle.revision, expectedReferenceRevision: get().referenceRevision, ...(proposal ? { expectedEditRevision: proposal.editRevision ?? 0 } : {}) });
+    async function updateCycle(cycle: Cycle, inputs: ReturnType<typeof cycleInputs>, state: State) {
+      return replaceCycle(state, fromCycle(await client.saveCycle(cycle.id, { expectedRevision: cycle.revision, inputs })));
+    }
+    return {
+      ...initial(),
+      clear: () => { epoch++; set(initial()); },
+      load: async () => {
+        if (get().busy) return;
+        const token = ++epoch;
+        set({ busy: true, status: get().status === 'ready' ? 'ready' : 'loading', error: undefined });
+        try {
+          if (options.demo) {
+            set({ ...initial(), status: 'ready', reference: { exams: exams.map(exam => ({ code: `DEMO-${exam.id}`, title: exam.title, program: exam.program, spo: exam.spo, semester: String(exam.semester), requirement: 'Mandatory', format: exam.flags.includes('digital') ? 'digital' : 'written', duration: exam.durationMinutes, examiner: exam.examiner, estimate: exam.estimatedStudents })), rooms: rooms.map(room => ({ code: room.name, name: room.name, capacity: room.capacity, digital: room.type === 'lab', equipment: '' })), mappings: [], history: [] } });
+            return;
+          }
+          const [reference, summaries] = await Promise.all([client.reference(), client.cycles()]);
+          const [cycles, resolved] = await Promise.all([Promise.all(summaries.map(cycle => client.cycle(cycle.id))), client.resolve(reference.reference)]);
+          if (token === epoch) set({ reference: reference.reference, imports: reference.imports, referenceRevision: reference.revision, referenceImportUndo: reference.referenceImportUndo, cycles: cycles.map(fromCycle), canonicalCodes: resolved.canonicalCodes, checks: {}, status: 'ready', busy: false, needsReload: false });
+        } catch (error) {
+          if (token === epoch) {
+            set({ status: get().status === 'ready' ? 'ready' : 'error', busy: false, error: failureText(error), needsReload: true });
+            if (error instanceof ApiError && error.status === 401) { get().clear(); options.onUnauthorized?.(); }
+          }
+          throw error;
+        }
+      },
+      createCycle: (term, year, constraints) => run(async state => {
+        const saved = fromCycle(await client.createCycle({ term, year, inputs: { constraints, registrations: null } }));
+        return { patch: { cycles: [...state.cycles, saved] }, value: saved.id };
+      }),
+      archiveCycle: (id, revision) => run(async state => ({ patch: replaceCycle(state, fromCycle(await client.archive(id, revision))), value: undefined })),
+      importData: (batch, file, cycleId, audit, expectedReferenceRevision, expectedCycleRevision) => run(async state => {
+        if (batch.kind !== 'registrations') {
+          if (expectedReferenceRevision !== undefined && expectedReferenceRevision !== state.referenceRevision) throw new ApiError(409, 'Reference changed.', { code: 'STALE_REFERENCE' });
+          return { patch: await referencePatch(importReference(state, batch, file, audit), state), value: undefined };
+        }
+        const cycle = state.cycles.find(item => item.id === cycleId);
+        if (!cycle) throw new Error('Choose a planning cycle.');
+        if (expectedCycleRevision !== undefined && expectedCycleRevision !== cycle.revision) throw new ApiError(409, 'Cycle changed.', { code: 'STALE_CYCLE' });
+        const inputs = { ...cycleInputs(cycle), registrationImport: { file, previous: cycle.registrations, previousDetails: cycle.registrationDetails, previousSource: cycle.registrationSource, previousConflicts: cycle.registrationConflicts }, registrations: Object.fromEntries(batch.rows.map(row => [row.code, row.students])), registrationDetails: Object.fromEntries(batch.rows.flatMap(row => row.details ? [[row.code, row.details]] : [])), registrationConflicts: batch.conflictPairs ?? [], registrationSource: { historical: !!batch.historical, term: batch.sourceTerm ?? undefined } };
+        return { patch: await updateCycle(cycle, inputs, state), value: undefined };
+      }),
+      undoLatestImport: kind => run(async state => {
+        const undo = undoReference(state, kind);
+        return { patch: undo.next ? await referencePatch(undo.next, state) : undefined, value: undo.result };
+      }),
+      undoRegistrationImport: cycle => run(async state => {
+        const previous = cycle.registrationImport;
+        if (!previous) return { value: undefined };
+        const inputs = { ...cycleInputs(cycle), registrations: previous.previous, registrationDetails: previous.previousDetails, registrationConflicts: previous.previousConflicts ?? [], registrationSource: previous.previousSource, registrationImport: undefined };
+        return { patch: await updateCycle(cycle, inputs, state), value: undefined };
+      }),
+      editReference: (previous, updated) => run(async state => ({ patch: await referencePatch(editReference(state, previous, updated), state), value: undefined })),
+      updateConstraints: (cycle, constraints) => run(async state => ({ patch: await updateCycle(cycle, { ...cycleInputs(cycle), constraints }, state), value: undefined })),
+      setRegistrationDecision: (cycle, code, decision) => run(async state => ({ patch: await updateCycle(cycle, { ...cycleInputs(cycle), registrationDecisions: { ...cycle.registrationDecisions, [code]: decision } }, state), value: undefined })),
+      generate: (cycle, previous) => run(async state => {
+        const response = await client.generate(cycle.id, { ...guards(cycle), ...(previous ? { previousProposalId: previous.id, expectedPreviousEditRevision: previous.editRevision ?? 0 } : {}) });
+        const proposal = fromProposal(response);
+        const cached = state.cycles.find(item => item.id === cycle.id) ?? cycle;
+        const updated = { ...cached, proposals: [...cached.proposals, proposal] };
+        const check: Check = { ...response.validation, pending: response.pending, notices: response.notices, readyForConfirmation: response.readyForConfirmation, editRevision: proposal.editRevision };
+        return { patch: { ...replaceCycle(state, updated), checks: { ...state.checks, [proposal.id]: check } }, value: { proposal, changes: response.changes } };
+      }),
+      saveProposal: (cycleId, proposal) => run(async state => {
+        const cycle = state.cycles.find(item => item.id === cycleId);
+        if (!cycle) throw new Error('Planning cycle not found.');
+        const saved = fromProposal(await client.saveProposal(proposal.id, { ...guards(cycle, proposal), draft: draft(proposal) }));
+        // Commit the saved envelope even if the follow-up validation fails. The UI
+        // shows the failure and disables confirm until a successful revalidation.
+        let check: Check | undefined, validationError: string | undefined;
+        try { check = await client.validate(saved.id); } catch (error) { validationError = failureText(error); }
+        const checks = { ...state.checks }; delete checks[saved.id]; if (check) checks[saved.id] = check;
+        return { patch: { cycles: state.cycles.map(item => item.id === cycleId ? { ...item, proposals: item.proposals.map(p => p.id === saved.id ? saved : p) } : item), checks, error: validationError, needsReload: !!validationError }, value: saved };
+      }),
+      validate: proposalId => run(async state => {
+        const check = await client.validate(proposalId);
+        return { patch: { checks: { ...state.checks, [proposalId]: check } }, value: check };
+      }, false),
+      preview: async (cycle, proposal) => {
+        const token = epoch;
+        try {
+          const response = await client.preview(proposal.id, { ...guards(cycle, proposal), draft: draft(proposal) });
+          if (token !== epoch) throw new Error('The active session changed.');
+          return { ...response.validation, pending: response.pending, notices: response.notices, readyForConfirmation: response.readyForConfirmation };
+        } catch (error) {
+          if (token === epoch && error instanceof ApiError && error.status === 401) { get().clear(); options.onUnauthorized?.(); }
+          throw error;
+        }
+      },
+      confirm: (cycle, proposal) => run(async state => {
+        const saved = fromProposal(await client.confirm(proposal.id, guards(cycle, proposal)));
+        return { patch: { ...replaceCycle(state, { ...cycle, currentProposalId: saved.id, proposals: cycle.proposals.map(p => p.id === saved.id ? saved : p) }) }, value: saved };
+      }),
+      suggestions: (cycle, proposal, code, number, preferences = {}) => run(async () => ({ value: (await client.suggestions(proposal.id, { ...guards(cycle, proposal), code, number, ...preferences, draft: draft(proposal) })).suggestions }), false),
+      batches: (cycle, proposal, code, preferredDate) => run(async () => ({ value: (await client.batches(proposal.id, { ...guards(cycle, proposal), code, preferredDate, releaseManual: true, draft: draft(proposal) })).suggestions }), false),
+      importLegacy: body => run(async state => {
+        await client.importLegacy({ ...body, expectedReferenceRevision: state.referenceRevision });
+        // A successful import needs a full reload before any further operation.
+        return { patch: { needsReload: true }, value: undefined };
+      }),
+    };
   });
 }
-
-/**
- * Only the newest import of each kind can be undone, so an undo always restores the state from just before it.
- * Kinds never touch each other's rows, so each kind keeps its own stack.
- */
-export function latestImport(imports: ImportRecord[], kind: ImportRecord["kind"]) {
-  return imports.find((record) => record.kind === kind && !record.undone);
-}
-
-/** Validate the complete candidate graph before committing a mapping undo. */
-function hasMappingLoop(rows: ReferenceData["mappings"]) {
-  const links = new Map(rows.map(({ code, sharedCode }) => [code, sharedCode]));
-  const checked = new Set<string>();
-  for (const start of links.keys()) {
-    const path = new Set<string>();
-    let cursor: string | undefined = start;
-    while (cursor !== undefined && !checked.has(cursor)) {
-      if (path.has(cursor)) return true;
-      path.add(cursor);
-      cursor = links.get(cursor);
-    }
-    for (const code of path) checked.add(code);
-  }
-  return false;
-}
-
-type WorkspaceStore = {
-  reference: ReferenceData;
-  referenceRevision: number;
-  imports: ImportRecord[];
-  cycles: Cycle[];
-  deleteCycle: (id: string) => void;
-  createCycle: (term: Term, year: number, constraints: Constraints) => string;
-  importData: (batch: ImportBatch, filename: string, cycleId?: string, audit?: ImportAudit) => void;
-  referenceImportUndo?: { id: string; reference: ReferenceData };
-  /** Undo the newest import of one kind (last in, first out). Rows changed since that import are kept. */
-  undoLatestImport: (kind: ReferenceKind) => UndoResult | undefined;
-  undoRegistrationImport: (cycleId: string) => void;
-  editReference: (previous: EditableReference, updated: EditableReference) => string | undefined;
-  setRegistrationDecision: (cycleId: string, code: string, decision: RegistrationDecision) => void;
-  updateConstraints: (cycleId: string, constraints: Constraints) => void;
-  acceptProposal: (cycleId: string, proposal: Proposal, base?: Proposal) => boolean;
-  saveProposal: (cycleId: string, proposal: Proposal) => void;
-  confirm: (cycleId: string, id: string) => boolean;
-  deleteConfirmedProposal: (cycleId: string, id: string) => void;
-};
-
-export const useWorkspace = create<WorkspaceStore>()(persist((set, get) => {
-  const updateCycle = (id: string, update: (cycle: Cycle) => Cycle) => {
-    set((state) => ({ cycles: state.cycles.map((cycle) => cycle.id === id ? update(cycle) : cycle) }));
-  };
-  return {
-    reference: isDemo ? sampleData : { exams: [], rooms: [], mappings: [], history: [] },
-    referenceRevision: 0,
-    imports: [],
-    cycles: [],
-    deleteCycle: (id) => set((state) => ({ cycles: state.cycles.filter((cycle) => cycle.id !== id) })),
-    createCycle: (term, year, constraints) => {
-      const state = get();
-      const existing = state.cycles.find((cycle) => cycle.term === term && cycle.year === year);
-      if (existing) return existing.id;
-      const cycle: Cycle = { id: `${term.toLowerCase()}-${year}`, term, year, constraints, registrations: null, revision: 0, proposals: [] };
-      const first = generateProposal(cycle, state.reference, state.referenceRevision);
-      if (first) cycle.proposals = [first];
-      set({ cycles: [...state.cycles, cycle] });
-      return cycle.id;
-    },
-    importData: (batch, file, cycleId, audit) => {
-      if (batch.kind === "registrations") {
-        if (cycleId) {
-          updateCycle(cycleId, (cycle) => ({
-            ...cycle, revision: cycle.revision + 1,
-            registrationImport: {
-              file, previous: cycle.registrations, previousConflicts: cycle.registrationConflicts,
-              previousSource: cycle.registrationSource, previousDetails: cycle.registrationDetails,
-            },
-            registrationConflicts: batch.conflictPairs,
-            registrationDetails: Object.fromEntries(batch.rows.flatMap(({ code, details }) => details ? [[code, details]] : [])),
-            registrationSource: { historical: Boolean(batch.historical), term: batch.sourceTerm ?? undefined },
-            registrations: Object.fromEntries(batch.rows.map(({ code, students }) => [code, students])),
-          }));
-        }
-        return;
-      }
-      set((state) => {
-        const reference = { ...state.reference };
-        switch (batch.kind) {
-          case "exams":
-            reference.exams = upsert(reference.exams, batch.rows.map((exam) => {
-              const existing = reference.exams.find((item) => referenceKey("exams", item) === referenceKey("exams", exam));
-              return { ...exam, tags: mergeTags(existing?.tags, exam.tags) };
-            }), (exam) => referenceKey("exams", exam));
-            break;
-          case "mappings":
-            reference.mappings = upsert(reference.mappings, batch.rows, (mapping) => mapping.code);
-            break;
-          case "rooms":
-            reference.rooms = upsert(reference.rooms, batch.rows, (room) => room.code);
-            break;
-          case "history":
-            reference.history = upsert(reference.history, batch.rows, (entry) => JSON.stringify(Object.values(entry)));
-            break;
-        }
-        const record = {
-          id: crypto.randomUUID(), file, kind: batch.kind, count: batch.rows.length, date: new Date().toISOString(), audit,
-          changes: diffReference(batch.kind, state.reference, reference),
-        };
-        return {
-          reference, referenceRevision: state.referenceRevision + 1,
-          imports: [record, ...state.imports].map((item, index) =>
-            index >= UNDO_LIMIT && item.changes ? { ...item, changes: undefined } : item),
-          referenceImportUndo: undefined,
-        };
-      });
-    },
-    undoLatestImport: (kind) => {
-      const { referenceImportUndo, imports, referenceRevision } = get();
-      const record = latestImport(imports, kind);
-      // Imports saved before change tracking: the last one can still be undone from its snapshot.
-      const changes = record && (record.changes ?? (referenceImportUndo?.id === record.id
-        ? diffReference(kind, referenceImportUndo.reference, get().reference) : undefined));
-      if (!record || !changes) return undefined;
-      const result: UndoResult = { file: record.file, restored: 0, kept: 0 };
-      let rows: ReferenceRow[] = get().reference[kind];
-      for (const change of changes) {
-        const index = rows.findIndex((row) => referenceKey(kind, row) === change.key);
-        // Rows edited by hand since the import stay as they are.
-        if (index < 0 || JSON.stringify(rows[index]) !== JSON.stringify(change.after)) {
-          result.kept += 1;
-          continue;
-        }
-        rows = change.before
-          ? rows.map((row, position) => position === index ? change.before! : row)
-          : rows.filter((_, position) => position !== index);
-        result.restored += 1;
-      }
-      // Restoring old rows alongside preserved manual edits can introduce a loop.
-      // Reject the whole undo so neither data nor its undo history is partly changed.
-      if (kind === "mappings" && hasMappingLoop(rows as ReferenceData["mappings"])) {
-        return {
-          file: record.file, restored: 0, kept: 0,
-          error: "Undo would create a circular exam mapping. Adjust the manually edited mappings and try again. No data was changed.",
-        };
-      }
-      set({
-        reference: { ...get().reference, [kind]: rows },
-        referenceRevision: referenceRevision + 1,
-        imports: imports.map((item) => item.id === record.id ? { ...item, undone: true, changes: undefined } : item),
-        referenceImportUndo: referenceImportUndo?.id === record.id ? undefined : referenceImportUndo,
-      });
-      return result;
-    },
-    undoRegistrationImport: (id) => updateCycle(id, (cycle) => cycle.registrationImport ? {
-      ...cycle, registrations: cycle.registrationImport.previous, registrationConflicts: cycle.registrationImport.previousConflicts,
-      registrationSource: cycle.registrationImport.previousSource, registrationDetails: cycle.registrationImport.previousDetails,
-      registrationImport: undefined,
-      revision: cycle.revision + 1,
-    } : cycle),
-    editReference: (previous, updated) => {
-      if (previous.kind !== updated.kind) return "The reference record type changed.";
-      const { reference, referenceRevision } = get();
-      const kind = previous.kind;
-      const records: ReferenceData[keyof ReferenceData][number][] = reference[kind];
-      const originalKey = referenceKey(kind, previous.row);
-      const nextKey = referenceKey(kind, updated.row);
-      if (!records.some((item) => referenceKey(kind, item) === originalKey)) return "The original record is no longer available.";
-      if (originalKey !== nextKey && records.some((item) => referenceKey(kind, item) === nextKey)) {
-        return "A record with this identifier already exists.";
-      }
-      if (updated.kind === "mappings") {
-        const links = new Map(reference.mappings.filter((item) => item.code !== originalKey).map((item) => [item.code, item.sharedCode]));
-        const visited = new Set([updated.row.code]);
-        let cursor: string | undefined = updated.row.sharedCode;
-        while (cursor !== undefined) {
-          if (visited.has(cursor)) return "The mapping would create a loop.";
-          visited.add(cursor);
-          cursor = links.get(cursor);
-        }
-      }
-      const edited = records.map((item) => referenceKey(kind, item) === originalKey ? updated.row : item);
-      set({ reference: { ...reference, [kind]: edited }, referenceRevision: referenceRevision + 1, referenceImportUndo: undefined });
-      return undefined;
-    },
-    setRegistrationDecision: (id, code, decision) => updateCycle(id, (cycle) => ({
-      ...cycle, revision: cycle.revision + 1,
-      registrationDecisions: { ...cycle.registrationDecisions, [code]: decision },
-    })),
-    updateConstraints: (id, constraints) => updateCycle(id, (cycle) => ({
-      ...cycle, constraints, revision: cycle.revision + 1,
-    })),
-    acceptProposal: (id, proposal, base) => {
-      const { cycles, referenceRevision } = get();
-      const cycle = cycles.find((item) => item.id === id);
-      if (!cycle || proposal.revision !== cycle.revision || proposal.referenceRevision !== referenceRevision ||
-        proposal.version !== nextProposalVersion(cycle) || (base && !cycle.proposals.includes(base))) return false;
-      updateCycle(id, (current) => ({ ...current, proposals: [...current.proposals, proposal] }));
-      return true;
-    },
-    saveProposal: (cycleId, proposal) => updateCycle(cycleId, (cycle) => ({
-      ...cycle,
-      proposals: cycle.proposals.map((item) => item.id === proposal.id && !item.confirmedAt ? proposal : item),
-    })),
-    deleteConfirmedProposal: (cycleId, id) => updateCycle(cycleId, (cycle) => {
-      if (!cycle.proposals.some((proposal) => proposal.id === id && proposal.confirmedAt)) return cycle;
-      return {
-        ...cycle,
-        nextProposalVersion: nextProposalVersion(cycle),
-        proposals: cycle.proposals.filter((proposal) => proposal.id !== id),
-      };
-    }),
-    confirm: (cycleId, id) => {
-      const state = get();
-      const cycle = state.cycles.find((item) => item.id === cycleId);
-      const proposal = cycle?.proposals.find((item) => item.id === id);
-      if (!cycle || !proposal || proposal.confirmedAt || proposal.revision !== cycle.revision ||
-        proposal.referenceRevision !== state.referenceRevision || getPendingEvents(proposal).length ||
-        !proposal.sittings.length || proposal.sittings.some((sitting) => sittingProblems(proposal, sitting).length)) return false;
-      state.saveProposal(cycleId, { ...proposal, confirmedAt: new Date().toISOString() });
-      return true;
-    },
-  };
-}, { name: isDemo ? "smart-exam-demo-workspace-v1" : "smart-exam-local-workspace-v1" }));
+export const useWorkspace = createWorkspace(planningApi, { demo: isDemo, canWrite: () => useAuth.getState().user?.role === 'admin', onUnauthorized: () => { void useAuth.getState().load(); } });

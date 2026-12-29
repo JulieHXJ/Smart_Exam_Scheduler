@@ -267,4 +267,4 @@ and validates saved data in the transaction; no new snapshot/valid flag is accep
 At the persistence increment, the generator and UI remained separate migrations.
 PR3 now adds database-backed generation and suggestions; see
 [the generator contract](backend-proposal-generator.md). Frontend integration
-remains PR4; browser localStorage is not yet synchronized.
+is implemented in PR4; see [the API consumer and browser migration guide](frontend-planning-api.md).

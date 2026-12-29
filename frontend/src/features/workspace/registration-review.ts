@@ -1,10 +1,9 @@
 import type { ImportRecord, ReferenceData } from "./model";
-import { sharedCode } from "./scheduling";
 
-export function registrationCatalog(reference: ReferenceData) {
+export function registrationCatalog(reference: ReferenceData, canonicalCodes: Record<string, string> = {}) {
   const catalog = new Map<string, { eventCode: string; exams: ReferenceData["exams"] }>();
   for (const exam of reference.exams) {
-    const eventCode = sharedCode(exam.code, reference);
+    const eventCode = canonicalCodes[exam.code] ?? exam.code;
     for (const code of new Set([exam.code, eventCode])) {
       const match = catalog.get(code);
       if (match) match.exams.push(exam);
