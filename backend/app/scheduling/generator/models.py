@@ -13,6 +13,7 @@ class GenerationNotice(WireModel):
 
 class GenerationInfo(WireModel):
     engine: Literal["greedy-v1"] = "greedy-v1"
+    origin: Literal["generator", "browser-import"] = "generator"
     source_proposal_id: str | None = None
     notices: list[GenerationNotice] = Field(default_factory=list)
 

@@ -11,7 +11,8 @@ import { WEEKDAY_OPTIONS } from "@/features/planning/draft/types";
 import { isDemo } from "@/lib/demo";
 import { Field, Notice, Select } from "./fields";
 import { termLabel, type Constraints, type Cycle, type Period, type Term } from "./model";
-import { constraintsError, dailyProgrammeTarget, examDates, periodError } from "./scheduling";
+import { constraintsError, dailyProgrammeTarget, examDates, periodError } from "./presentation";
+import { failureText } from "./feedback";
 import { useWorkspace } from "./store";
 
 function PeriodFields({ periods, onChange }: { periods: Period[]; onChange: (periods: Period[]) => void }) {
@@ -76,6 +77,7 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
     };
   });
   const cycles = useWorkspace((state) => state.cycles);
+  const busy = useWorkspace(s => s.busy || s.needsReload);
   const create = useWorkspace((state) => state.createCycle);
   const navigate = useNavigate();
   const duplicate = cycles.find((cycle) => cycle.term === term && cycle.year === Number(year));
@@ -88,7 +90,7 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
       <DialogTitle>{t("New planning cycle")}</DialogTitle>
       <DialogDescription>{step === 1 ? t("Step 1 of 2 · Semester and examination periods") : t("Step 2 of 2 · Default daily slots")}</DialogDescription>
     </DialogHeader>
-    <form className="grid gap-4" onSubmit={(e) => {
+    <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
       if (duplicate) return openCycle(duplicate.id);
       if (step === 1) {
@@ -98,7 +100,7 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
       } else {
         const issue = constraintsError(constraints);
         setError(issue);
-        if (!issue) openCycle(create(term, Number(year), constraints));
+        if (!issue) { try { openCycle(await create(term, Number(year), constraints)); } catch (error) { setError(failureText(error)); } }
       }
     }}>
       {step === 1 ? <>
@@ -116,7 +118,7 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
       {error && <Notice error>{t(error)}</Notice>}
       <DialogFooter>
         {step === 2 && <Button type="button" variant="outline" onClick={() => { setError(""); setStep(1); }}>{t("Back")}</Button>}
-        <Button type="submit">{duplicate ? t("Open existing cycle") : step === 1 ? t("Continue") : t("Create planning cycle")}</Button>
+        <Button type="submit" disabled={busy}>{duplicate ? t("Open existing cycle") : step === 1 ? t("Continue") : t("Create planning cycle")}</Button>
       </DialogFooter>
     </form>
   </DialogContent>;
@@ -125,6 +127,8 @@ function CreateCycleForm({ onClose }: { onClose: () => void }) {
 export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: () => void }) {
   const { language, t } = useI18n();
   const [config, setConfig] = useState(cycle.constraints);
+  const [sourceCycle] = useState(cycle);
+  const busy = useWorkspace(s => s.busy || s.needsReload);
   const update = useWorkspace((state) => state.updateConstraints);
   const reference = useWorkspace((state) => state.reference);
   const dates = periodError(config.periods) ? [] : examDates(config);
@@ -140,9 +144,9 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>{t("Edit constraints")}</DialogTitle>
         <DialogDescription>{termLabel(cycle.term, cycle.year)} · {t("Changes take effect in the next proposal.")}</DialogDescription></DialogHeader>
-      <form className="grid gap-4" onSubmit={(e) => {
+      <form className="grid gap-4" onSubmit={async (e) => {
         e.preventDefault();
-        if (!issue && !invalidBlocks) { update(cycle.id, config); onClose(); }
+        if (!issue && !invalidBlocks) { try { await update(sourceCycle, config); onClose(); } catch { /* Global error retains the form. */ } }
       }}>
         <PeriodFields periods={config.periods} onChange={(periods) => setConfig({ ...config, periods })} />
         <fieldset className="flex flex-wrap gap-2">
@@ -209,7 +213,7 @@ export function ConstraintsDialog({ cycle, onClose }: { cycle: Cycle; onClose: (
         </details>
         {issue && <Notice error>{t(issue)}</Notice>}
         {invalidBlocks && <Notice error>{t("Each exception needs a valid date, slot and target.")}</Notice>}
-        <DialogFooter><Button type="submit" disabled={!!issue || invalidBlocks}>{t("Save constraints")}</Button></DialogFooter>
+        <DialogFooter><Button type="submit" disabled={busy || !!issue || invalidBlocks}>{t("Save constraints")}</Button></DialogFooter>
       </form>
     </DialogContent>
   </Dialog>;

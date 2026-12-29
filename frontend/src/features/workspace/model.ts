@@ -3,6 +3,7 @@ import type { TimeSlot, Weekday } from "@/features/planning/draft/types";
 export type Term = "WS" | "SS";
 export type Period = { start: string; end: string };
 export type ExamDefinition = {
+  internalId?: string;
   code: string;
   title: string;
   program: string;
@@ -101,6 +102,8 @@ export type Cycle = {
   revision: number;
   proposals: Proposal[];
   nextProposalVersion?: number;
+  currentProposalId?: string | null;
+  archived?: boolean;
 };
 export type ExamCohort = { program: string; semester: string; compulsory: boolean; repeater: boolean };
 export type ExamEvent = {
@@ -158,6 +161,9 @@ export function sittingRuleLabels(rule?: SittingRule, t = (message: string) => m
 }
 export type Proposal = {
   id: string;
+  editRevision?: number;
+  status?: "draft" | "confirmed";
+  baselineId?: string | null;
   version: number;
   createdAt: string;
   confirmedAt?: string;
@@ -219,7 +225,7 @@ export type ImportRecord = {
 
 export type UndoResult = { file: string; restored: number; kept: number; error?: string };
 
-/** Undo data is kept for this many of the most recent imports, to bound browser storage. */
+/** Undo data is kept for this many of the most recent imports, to bound undo payload size. */
 export const UNDO_LIMIT = 20;
 
 /** Rows of an import that were neither imported nor approved: review and excluded rows, plus rows the user unticked. */

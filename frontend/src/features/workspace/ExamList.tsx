@@ -4,7 +4,6 @@ import { Labels, Notice } from "./fields";
 import { spoLabel, type ExamDefinition } from "./model";
 import { sortRows, useListControls, type SortOption } from "./list-controls";
 import { DetailsSheet, ListToolbar, RecordRow } from "./ReferenceRows";
-import { sharedCode } from "./scheduling";
 import { referenceKey, useWorkspace } from "./store";
 
 const SORTS = {
@@ -25,18 +24,19 @@ function requirementKey(requirement: string) {
 export function ExamList({ canEdit }: { canEdit: boolean }) {
   const { t } = useI18n();
   const reference = useWorkspace((state) => state.reference);
+  const canonicalCodes = useWorkspace(s => s.canonicalCodes);
   const controls = useListControls<keyof typeof SORTS>("program");
   const [opened, setOpened] = useState<string>();
 
   const mappedGroups = new Map<string, string[]>();
   for (const exam of reference.exams) {
-    const code = sharedCode(exam.code, reference);
+    const code = (canonicalCodes[exam.code] ?? exam.code);
     const members = mappedGroups.get(code) ?? [];
     const label = `${exam.program} (${exam.code})`;
     if (!members.includes(label)) members.push(label);
     mappedGroups.set(code, members);
   }
-  const mappedWith = (exam: ExamDefinition) => (mappedGroups.get(sharedCode(exam.code, reference)) ?? [])
+  const mappedWith = (exam: ExamDefinition) => (mappedGroups.get((canonicalCodes[exam.code] ?? exam.code)) ?? [])
     .filter((member) => member !== `${exam.program} (${exam.code})`);
 
   const exams = sortRows(

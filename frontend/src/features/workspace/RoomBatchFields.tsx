@@ -3,7 +3,7 @@ import { useI18n } from "@/features/language/language";
 import { formatDisplayDateWithWeekday } from "@/features/planning/draft/capacity";
 import { Field, Notice, Select } from "./fields";
 import type { ExamEvent, Proposal } from "./model";
-import { examDates } from "./scheduling";
+import { examDates } from "./presentation";
 
 export type BatchRow = { slotId: string; room: string; secondRoom: string; thirdRoom: string };
 

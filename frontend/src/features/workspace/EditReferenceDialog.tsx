@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Field, Notice, Select } from "./fields";
 import { parseTags, type EditableReference } from "./model";
+import { failureText } from "./feedback";
 import { useWorkspace } from "./store";
 
 export function EditReferenceDialog({ entry, onClose }: { entry: EditableReference; onClose: () => void }) {
@@ -14,7 +15,7 @@ export function EditReferenceDialog({ entry, onClose }: { entry: EditableReferen
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>{t("Edit reference data")}</DialogTitle>
-        <DialogDescription>{t("Changes apply to reference data in this browser. Generate a new proposal to use the updated values.")}</DialogDescription>
+        <DialogDescription>{t("Changes are saved on the server. Generate a new proposal to use the updated values.")}</DialogDescription>
       </DialogHeader>
       <EditReferenceForm entry={entry} onCancel={onClose} onSaved={onClose} />
     </DialogContent>
@@ -29,6 +30,7 @@ export function EditReferenceForm({ entry, onCancel, onSaved, panel = false }: {
   const [row, setRow] = useState(entry.row);
   const [labels, setLabels] = useState("tags" in entry.row ? (entry.row.tags ?? []).join(", ") : "");
   const [error, setError] = useState("");
+  const busy = useWorkspace(s => s.busy || s.needsReload);
   const save = useWorkspace((state) => state.editReference);
 
   function input(
@@ -38,10 +40,10 @@ export function EditReferenceForm({ entry, onCancel, onSaved, panel = false }: {
     return <Field label={name}><Input value={value ?? ""} onChange={(event) => update(event.target.value)} {...options} /></Field>;
   }
 
-  return <form className={cn(panel ? "flex min-h-0 flex-1 flex-col" : "grid gap-4")} onSubmit={(event) => {
+  return <form className={cn(panel ? "flex min-h-0 flex-1 flex-col" : "grid gap-4")} onSubmit={async (event) => {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]));
-    if (entry.kind !== "history" && !values.code) return setError("Enter an identifier.");
+    if (entry.kind !== "history" && entry.kind !== "exams" && !values.code) return setError("Enter an identifier.");
     if (["exams", "rooms"].includes(entry.kind) && (!values.title && !values.name)) return setError("Enter a name.");
     if (entry.kind === "exams" && (!values.program || !values.spo)) return setError("Enter the programme and SPO.");
     if (entry.kind === "mappings" && !values.sharedCode) return setError("Enter the shared exam number.");
@@ -60,13 +62,12 @@ export function EditReferenceForm({ entry, onCancel, onSaved, panel = false }: {
       if (values.sharedCode !== entry.row.sharedCode) delete values.targetTitle;
     }
     const updated = { kind: entry.kind, row: values } as EditableReference;
-    const issue = save(entry, updated);
-    if (issue) setError(issue); else onSaved(updated);
+    try { await save(entry, updated); onSaved(updated); } catch (error) { setError(failureText(error)); }
   }}>
     <div className={cn("grid gap-4", panel && "min-h-0 flex-1 content-start overflow-y-auto p-6")}>
       {"program" in row ? <>
         <div className="grid grid-cols-2 items-end gap-3">
-          {input(t("Exam number"), row.code, (code) => setRow({ ...row, code }), { required: true })}
+          {input(t("Exam number"), row.code, (code) => setRow({ ...row, code }))}
           {input(t("Programme code"), row.program, (program) => setRow({ ...row, program }), { required: true })}
         </div>
         {input(t("Exam title"), row.title, (title) => setRow({ ...row, title }), { required: true })}
@@ -113,7 +114,7 @@ export function EditReferenceForm({ entry, onCancel, onSaved, panel = false }: {
     </div>
     <div className={cn("flex justify-end gap-2", panel && "border-t px-6 py-4")}>
       <Button variant="outline" type="button" onClick={onCancel}>{t("Cancel")}</Button>
-      <Button type="submit">{t("Save changes")}</Button>
+      <Button type="submit" disabled={busy}>{t("Save changes")}</Button>
     </div>
   </form>;
 }

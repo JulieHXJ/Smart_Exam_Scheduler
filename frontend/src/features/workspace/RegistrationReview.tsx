@@ -1,12 +1,13 @@
+import { Link } from "react-router-dom";
+import { useAuth } from "@/features/auth/store";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useI18n } from "@/features/language/language";
 import { Field, Select } from "./fields";
-import { type Cycle, type ExamEvent, type Proposal, type RegistrationDecision } from "./model";
-import { knownPrerequisiteCodes, registrationCatalog } from "./registration-review";
+import { type Cycle, type ExamEvent, type Proposal } from "./model";
+import { registrationCatalog } from "./registration-review";
 import { useWorkspace } from "./store";
 
 export function RegistrationReview({ cycle, proposal, onInspect }: {
@@ -16,13 +17,12 @@ export function RegistrationReview({ cycle, proposal, onInspect }: {
 }) {
   const { t } = useI18n();
   const reference = useWorkspace((state) => state.reference);
-  const imports = useWorkspace((state) => state.imports);
+  const canonicalCodes = useWorkspace(s => s.canonicalCodes);
+  const canEdit = useAuth(s => s.user?.role === "admin");
   const decide = useWorkspace((state) => state.setRegistrationDecision);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [missingCode, setMissingCode] = useState<string>();
-  const catalog = registrationCatalog(reference);
-  const prerequisites = knownPrerequisiteCodes(imports);
+  const catalog = registrationCatalog(reference, canonicalCodes);
   const events = new Map(proposal?.events.map((event) => [event.code, event]));
   const placed = new Map<string, number>();
   for (const sitting of proposal?.sittings ?? []) {
@@ -30,7 +30,6 @@ export function RegistrationReview({ cycle, proposal, onInspect }: {
   }
   const rows = Object.entries(cycle.registrations ?? {}).flatMap(([code, students]) => {
     const match = catalog.get(code);
-    if (!match && prerequisites.has(code)) return [];
     const eventCode = match?.eventCode ?? code;
     const event = events.get(eventCode);
     const decision = cycle.registrationDecisions?.[eventCode];
@@ -99,14 +98,12 @@ export function RegistrationReview({ cycle, proposal, onInspect }: {
               <TableCell>{status}{unmatched && <span className="block text-xs text-muted-foreground">{t("Unmatched exam number")}</span>}{ignored && <span className="block text-xs text-muted-foreground">{t("Ignored for next draft")}</span>}{decision?.included && (schedulable || decision.exam || event?.manual) && (!event || event.excluded) &&
                 <span className="block text-xs text-muted-foreground">{t("Include in next draft")}</span>}</TableCell>
               <TableCell><div className="flex gap-2">
-                {!ignored && <Button variant="outline" size="sm" onClick={() => decide(cycle.id, eventCode, { ...decision, included: false })}>{t("Ignore")}</Button>}
+                {!ignored && <Button variant="outline" size="sm" disabled={!canEdit || cycle.archived} onClick={() => void decide(cycle, eventCode, { ...decision, included: false }).catch(() => {})}>{t("Ignore")}</Button>}
                 {(unmatched || decision?.included !== true) && (unmatched || (!event && schedulable) || event?.excluded || ignored) &&
                   (unmatched || schedulable || event?.manual || decision?.exam) &&
-                  <Button variant="outline" size="sm" onClick={() => {
-                    if (unmatched) setMissingCode(code);
-                    else decide(cycle.id, eventCode, { ...decision, included: true });
-                  }}>{t("Include in schedule")}</Button>}
-                {ignored && (unmatched || (!schedulable && !event?.manual && !decision?.exam)) && <Button variant="ghost" size="sm" onClick={() => decide(cycle.id, eventCode, { included: true })}>{t("Undo ignore")}</Button>}
+                  (unmatched ? <Button asChild size="sm" variant="outline"><Link to={`/reference-data?view=exams&add=1&code=${encodeURIComponent(code)}&title=${encodeURIComponent(title)}`}>{t("Open reference data")}</Link></Button>
+                  : <Button variant="outline" size="sm" disabled={!canEdit || cycle.archived} onClick={() => void decide(cycle, eventCode, { ...decision, included: true }).catch(() => {})}>{t("Include in schedule")}</Button>)}
+                {ignored && (unmatched || (!schedulable && !event?.manual && !decision?.exam)) && <Button variant="ghost" size="sm" disabled={!canEdit || cycle.archived} onClick={() => void decide(cycle, eventCode, { included: true }).catch(() => {})}>{t("Undo ignore")}</Button>}
               </div></TableCell>
             </TableRow>;
           })}
@@ -115,41 +112,6 @@ export function RegistrationReview({ cycle, proposal, onInspect }: {
         </Table>
       </div>
     </div>
-    {missingCode && <MissingRegistrationExam code={missingCode}
-      titles={cycle.registrationDetails?.[missingCode]?.titles ?? []} onClose={() => setMissingCode(undefined)} onAdd={(exam) => {
-      decide(cycle.id, missingCode, { included: true, exam });
-      setMissingCode(undefined);
-    }} />}
-  </details>;
-}
 
-function MissingRegistrationExam({ code, titles, onClose, onAdd }: {
-  code: string;
-  titles: string[];
-  onClose: () => void;
-  onAdd: (exam: NonNullable<RegistrationDecision["exam"]>) => void;
-}) {
-  const { t } = useI18n();
-  const [title, setTitle] = useState(titles.length === 1 ? titles[0] : "");
-  const [duration, setDuration] = useState("");
-  const [format, setFormat] = useState("written");
-  return <Dialog open onOpenChange={onClose}>
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>{t("Include examination {code}", { code })}</DialogTitle>
-        <DialogDescription>{t("Add the missing examination to this planning cycle using its imported student count.")}</DialogDescription>
-      </DialogHeader>
-      <form className="grid gap-3" onSubmit={(e) => {
-        e.preventDefault();
-        if (title.trim()) onAdd({ title: title.trim(), duration: Number(duration), digital: format === "digital" });
-      }}>
-        <Field label={t("Exam title")}><Input required value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-        <Field label={t("Duration (minutes)")}><Input type="number" required min="1" max="1440" value={duration} onChange={(e) => setDuration(e.target.value)} /></Field>
-        <Field label={t("Format")}><Select value={format} onChange={(e) => setFormat(e.target.value)}>
-          <option value="written">{t("Written")}</option><option value="digital">{t("Digital")}</option>
-        </Select></Field>
-        <DialogFooter><Button type="submit">{t("Include in schedule")}</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>;
+  </details>;
 }

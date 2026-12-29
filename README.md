@@ -4,7 +4,7 @@ Smart Exam Scheduler is a prototype for preparing and reviewing faculty exam sch
 
 ## Run locally
 
-Install Python, Node.js 24 and Docker with Compose. From the repository root, create the Python environment and install dependencies.
+Install Python, Node.js 24.15+ and Docker with Compose. From the repository root, create the Python environment and install dependencies.
 
 ```bash
 python3 -m venv .venv
@@ -15,6 +15,8 @@ cp backend/.env.example backend/.env
 Set your local allowlisted email and a random `AUTH_SECRET` in `backend/.env`. Use the example SMTP settings for Mailpit. Then run:
 
 ```bash
+make db-up
+make migrate
 make dev
 ```
 
@@ -33,8 +35,9 @@ The [developer documentation](DEV_DOC.md) covers supported formats, audit checks
 
 PostgreSQL-backed planning APIs are available under `/api/planning` after Alembic
 migration `0003`. See [Supabase/Render setup and API contract](docs/persistent-planning-store.md).
-The current React workspace still uses localStorage until the planned API-consumer
-migration. Legacy in-memory demo APIs require `ENABLE_DEMO_API=true` (local only).
+The React workspace reads and saves through these APIs; PostgreSQL is required.
+See [the frontend migration and browser backup guide](docs/frontend-planning-api.md).
+Production planning data is no longer saved in localStorage. Legacy in-memory demo APIs require `ENABLE_DEMO_API=true` (local only).
 
 
 ### Validator parity
@@ -43,5 +46,6 @@ Backend scheduling rules and shared-exam resolution live under
 `backend/app/scheduling/rules/`. See the [PR2 parity report](docs/validator-parity-report.md).
 `npm test` temporarily runs both TypeScript and Python validators against shared
 fixtures: activate the backend Python environment first, or set `PYTHON` to its
-executable. Backend pytest does not need Node. The existing UI engine is retained
-until the generator/API-consumer/cleanup stages are complete.
+executable. Backend unit tests run without Node; the real frontend-client integration
+test also needs Node and `npm ci` (CI installs both). The retired frontend engine
+and local store remain only for regression tests until PR5.

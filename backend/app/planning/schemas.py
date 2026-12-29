@@ -177,3 +177,23 @@ class SuggestRequest(ConfirmRequest):
     preferred_slot: str | None = None
     preferred_room: str | None = None
     rebalance: bool = False
+    draft: DraftContent | None = None
+
+
+class PreviewRequest(ConfirmRequest):
+    draft: DraftContent
+
+
+class BatchSuggestRequest(PreviewRequest):
+    code: Identifier
+    preferred_date: date | None = None
+    release_manual: bool = False
+
+
+class BrowserCycle(CycleCreate):
+    drafts: list[DraftContent] = Field(default_factory=list, max_length=100)
+
+
+class BrowserImport(ReferenceDocument):
+    expected_reference_revision: NonNegativeInt
+    cycles: list[BrowserCycle] = Field(default_factory=list, max_length=50)

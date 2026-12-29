@@ -15,7 +15,7 @@ an additional prerequisite, not a replacement for the cleanup PR.
 | after 1, before frontend switch | `feat/persistent-planning-store` | Supabase PostgreSQL behind FastAPI; Alembic; repositories/services; persist cycles, reference data, registrations, room blocks, proposals, sittings, versions and revisions. Cross-session/restart and concurrent revision tests. | Implemented in the persistence follow-up; frontend integration still pending. See [persistent store](persistent-planning-store.md). |
 | 2 | Validator migration/parity completion | Complete remaining business scenarios and shared-exam canonical resolution; compare old/new results using fixtures before switching callers. Organize rule modules as coverage grows. | Implemented in PR2: modular rules, shared-exam resolution, S05 and 97 cross-language scenarios. See [parity report](validator-parity-report.md). |
 | 3 | Backend proposal generator | Move candidate generation, room selection/batching, proposal generation, rebalance/daily programme target and unscheduled explanations. Use reference data as generator input. Confirm reloads, revalidates and checks revision. | Implemented in PR3; see [generator contract](backend-proposal-generator.md). Frontend remains transitional. |
-| 4 | Frontend API consumer | UI edits inputs and displays backend proposals/issues. Manual edits call validate; loading/error handling; server revisions and confirmation. Remove browser authority over persisted state. | Pending; requires persistence and preceding migration gates. |
+| 4 | Frontend API consumer | UI edits inputs and displays backend proposals/issues. Manual edits call validate; loading/error handling; server revisions and confirmation. Remove browser authority over persisted state. | Implemented in PR4; see [frontend API migration](frontend-planning-api.md). |
 | 5 | Remove old frontend engine | All frontend scheduling scenarios have backend business tests; parity passes; no business rule/generator imports from `scheduling.ts`; backend pytest is the scheduling correctness gate; API tests cover generate → validate → confirm → stale rejection. | Pending. |
 
 Do not remove `sittingProblems`, `generateProposal`, `suggestPlacements`,
@@ -196,3 +196,16 @@ needed. FastAPI remains the sole API/auth/rules boundary over Supabase PostgreSQ
 The deployed frontend still uses its existing localStorage/TypeScript workflow
 until PR4. Do not delete the frontend generator yet. Product import/export/Add Exam
 and validation-dropdown follow-ups remain separately tracked above.
+
+
+## PR4 frontend API consumer
+
+Reference/import data, cycle inputs, proposals and confirmations now use the
+persistent APIs. Generation and rule checks have no live frontend implementation;
+React renders structured backend results. Revisions, session cleanup, explicit
+retry and failed-save form retention protect the UI from stale responses.
+Add Exam lives in Reference Data, validation shows actionable issues only, and
+archive replaces browser-only deletion of authoritative history. Old browser data
+has an opt-in atomic copy/backup flow. See [the full guide](frontend-planning-api.md)
+for the PR3 dependency repair, migration semantics, read-only demo scope and tests.
+PR5 removes the retired engine/local-store test harness after these gates pass.
